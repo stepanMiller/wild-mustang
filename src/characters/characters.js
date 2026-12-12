@@ -1,58 +1,45 @@
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { SkeletonUtils } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { BufferGeometryUtils } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { attachAlex } from './alex.js';
-import { shapeHeroPrimitive, createHeroForelock } from './hero-appearance.js';
+import { horseSurface, buildBody } from './horse-surface.js';
+import { buildPortrait } from './horse-portrait.js';
+import { buildHair } from './horse-hair.js';
+import { horseMaterial } from './horse-shading.js';
 
 const MODEL_URL = (import.meta.env?.BASE_URL || '/') + 'assets/characters/horse.glb';
 const BASE_HEIGHT = 4.1;
-const COATS = [0xa96836, 0xd0a377, 0x835338, 0xb77741, 0xc4ad88];
+const COATS = [0x8c412b, 0xd0a377, 0x835338, 0x9d4827, 0xb99572];
 
 function visibleInScene(object) {
   for (let node = object; node; node = node.parent) if (!node.visible) return false;
   return true;
 }
 
-function coatColor(THREE, color) {
-  return new THREE.Color(color).convertSRGBToLinear();
-}
-
 function skinMaterials(THREE, root, coat, role) {
-  const main = coatColor(THREE, coat);
   const parts = [];
-  root.traverse((mesh) => { if (mesh.isSkinnedMesh) parts.push(mesh); });
-  const geometries = parts.map((mesh) => {
-    let geometry = mesh.geometry.clone();
-    const name = mesh.material.name;
-    const color = mesh.material.color.clone();
-    if (name === 'Main') color.copy(main);
-    if (name === 'Main_Light') color.copy(main).multiplyScalar(1.16);
-    if (name === 'Main_Dark') color.copy(main).multiplyScalar(0.66);
-    if (name === 'Hair') color.copy(coatColor(THREE, role === 'foal' ? 0x423027 : 0x241c1a));
-    if (name === 'Hooves') color.copy(coatColor(THREE, 0x332b25));
-    if (name === 'Eye_White') color.copy(coatColor(THREE, 0xebe3d2));
-    if (name === 'Veter_Blaze') color.copy(main);
-    const colors = new Float32Array(geometry.attributes.position.count * 3);
-    for (let i = 0; i < colors.length; i += 3) {
-      colors[i] = color.r; colors[i + 1] = color.g; colors[i + 2] = color.b;
-    }
-    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    if (role === 'hero') {
-      geometry = shapeHeroPrimitive(THREE, geometry, name);
-    }
-    return geometry;
-  });
+  root.traverse(mesh => { if (mesh.isSkinnedMesh) parts.push(mesh); });
   if (!parts.length) throw new Error('The character model has no skinned mesh.');
-  if (role === 'hero') geometries.push(createHeroForelock(THREE, parts));
-  const geometry = BufferGeometryUtils.mergeBufferGeometries(geometries, false);
-  geometries.forEach((part) => part.dispose());
-  if (!geometry) throw new Error('The character mesh could not be combined.');
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, skinning: true,
-    roughness: 0.88, metalness: 0, side: THREE.DoubleSide });
-  const merged = new THREE.SkinnedMesh(geometry, material);
+  const skeleton = parts[0].skeleton;
+  const surface = horseSurface(THREE, skeleton, role, coat);
+  buildBody(surface, parts);
+  buildPortrait(surface, skeleton.boneInverses[surface.bones.Head].clone().invert());
+  buildHair(surface);
+  const geometry = surface.finish();
+  const merged = new THREE.SkinnedMesh(geometry, horseMaterial(THREE));
+  const centre = new THREE.Vector3(), eye = new THREE.Vector3();
+  const threshold = role === 'hero' ? 13 : role === 'foal' ? 7 : 6;
+  merged.onBeforeRender = (renderer, scene, camera) => {
+    centre.set(0, 2.5, .25).applyMatrix4(merged.matrixWorld);
+    eye.setFromMatrixPosition(camera.matrixWorld);
+    const { nearCount, farCount } = geometry.userData;
+    const distant = eye.distanceToSquared(centre) > threshold ** 2;
+    geometry.setDrawRange(distant ? nearCount : 0, distant ? farCount : nearCount);
+  };
   merged.name = 'HorseSkin';
   merged.bind(parts[0].skeleton, parts[0].bindMatrix);
-  merged.frustumCulled = false;
+  // Include grazing and extended gallop poses where a static bind-pose
+  // sphere is too tight. Entire herds behind the camera can be skipped.
+  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 2.45, .2), 5.65);
   const parent = parts[0].parent;
   parts.forEach((part) => part.parent.remove(part));
   parent.add(merged);
@@ -65,9 +52,12 @@ function buildHorse(THREE, actor, gltf, role, index) {
   visual.name = `rigged-${role}-${index}`;
   const rig = SkeletonUtils.clone(gltf.scene);
   rig.name = 'QuaterniusHorse';
-  skinMaterials(THREE, rig, role === 'foal' ? 0xd8ac77 : role === 'herd' && index === 2 ? 0xc6b28b : COATS[index % COATS.length], role);
-  if (role === 'herd' && index === 2) visual.scale.setScalar(1.08);
+  // Keep the original hoof plane and rig scale even if a lock flies higher than the ears.
   const bounds = new THREE.Box3().setFromObject(rig);
+  const coat = role === 'foal' ? 0xb16a36 : role === 'herd' && index === 2 ? 0xc29368 : COATS[index % COATS.length];
+  const skin = skinMaterials(THREE, rig, coat, role);
+  const uniforms = skin.material.uniforms;
+  if (role === 'herd' && index === 2) visual.scale.setScalar(1.08);
   const size = bounds.getSize(new THREE.Vector3());
   const ratio = BASE_HEIGHT / size.y;
   rig.scale.setScalar(ratio);
@@ -144,6 +134,10 @@ function buildHorse(THREE, actor, gltf, role, index) {
       if (!visibleInScene(actor)) return;
       speed = Math.max(0, Number.isFinite(speed) ? speed : 0);
       elapsed += dt;
+      uniforms.clock.value += dt * (1 + uniforms.pace.value * .52);
+      uniforms.pace.value += (Math.min(speed / 10, 1) - uniforms.pace.value) * Math.min(1, dt * 5);
+      const phase = elapsed % (4.38 + index * .13);
+      uniforms.blink.value = Math.max(0, 1 - Math.abs(phase - 3.27) * 9);
       const grounded = input.grounded !== false;
       if (lastGrounded && !grounded) {
         airborneTime = 0;

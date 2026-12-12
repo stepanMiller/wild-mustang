@@ -12,6 +12,11 @@ No imported third-party gameplay asset is approved by this document alone. Every
 | Three.js runtime and bundled glTF utilities | [mrdoob/three.js](https://github.com/mrdoob/three.js/tree/r128) | MIT, preserved dependency license | 0.128.0 pinned in package-lock.json | Bundled with Vite; core play has no CDN/font requirement | Yes |
 | Veter's left forelock, dark muzzle line and dorsal stripe | Original project code in `src/characters/hero-appearance.js`, applied to the already licensed horse geometry | Project MIT for added code; source horse remains CC0 | 2026-11-28 | Hero-only cloned surface/skin modifications; pale blaze replaced by coat color; matching procedural fallback | Yes; no new downloaded art or cost |
 | Captain, cavalrymen, hats, holstered revolvers, lassos, corral and camp | Original project geometry in `src/adventures/` | Project MIT | 2026-11-28 | Built locally; wild horses and mounts reuse the existing CC0 horse and animation clips | Yes; no paid generation or purchase |
+| Evening sky and cover | Original artwork generated for this game using OpenAI image generation | Project artwork under the applicable generation terms | 2026-12-12 | Encoded to local WebP, cover composed in CSS, landscape projected in the sky shader | Included in this build, no external runtime service |
+| Skin, eyes, mouth, mane and tail | Project code in src/characters, based on the existing Quaternius rig | MIT for project code, original rig CC0 | 2026-12-12 | See CHARACTER_POLISH.md | Yes |
+| Evening meadow, skyline, arches and particles | Project procedural geometry, canvas artwork and shaders | Project MIT | 2026-12-12 | Generated from a fixed seed in the browser | Yes |
+| Musical score and effects | Project and GoodListener via VoxeLibre for foal and herd | MIT for new compositions and synthesis, CC BY 3.0 for both adapted calls | 2026-12-12 | [Credits and reproduction](VALLEY_SCORE.md) | Yes, source and attribution included |
+| Dialogue and cinematics | Original script, local Piper synthesis with dmitri and denis | CC BY 4.0 for the new recordings | 2026-12-12 | [Voice credits](VALLEY_VOICES.md), original 23 RHVoice instructions remain CC BY-SA 4.0 | Yes, source and attribution included |
 
 ## Rules
 - Source a rigged quadruped with compatible animation clips; a still image alone is not a playable horse.

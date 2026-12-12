@@ -1,0 +1,91 @@
+/* The painted cover is separate from the playable 3D world. */
+#start {
+  background:#101c35 url('/assets/valley-title.webp') 66% 50%/cover no-repeat;
+  isolation:isolate;
+}
+#startVeil {background:linear-gradient(90deg,#07162c85 0%,#08193345 32%,transparent 58%);}
+#startInner{width:clamp(350px,41vw,590px);max-width:53%;padding:var(--safe-t) 0 var(--safe-b) max(6vw,var(--safe-l));align-items:flex-start;}
+#chapterLine{display:flex;align-items:center;gap:10px;color:#ffdc97;font-size:clamp(11px,1vw,14px);letter-spacing:.23em;margin:0 0 18px;}
+#chapterLine svg{width:70px;height:25px;}
+#title{font-family:Georgia,'Times New Roman',serif;font-weight:normal;line-height:.81;font-size:clamp(78px,min(9.3vw,13.8vh),144px);letter-spacing:-.045em;color:#fff1d7;text-shadow:0 3px 12px #17223e6b;}
+#title em{font-style:italic;color:#ffca7b;font-size:.88em;margin-left:.45em;}
+#tagline{font-family:Georgia,'Times New Roman',serif;letter-spacing:.005em;font-size:clamp(16px,1.6vw,23px);max-width:22em;line-height:1.35;opacity:.96;margin:clamp(18px,3.3vh,38px) 0 0;}
+#startBtns{width:min(100%,358px);margin-top:clamp(20px,4.2vh,42px);flex-direction:column;flex-wrap:nowrap;gap:10px;}
+#startBtns .btn{border-radius:15px;border:1px solid #ffeac373;min-height:51px;height:auto;padding:12px 18px;justify-content:flex-start;font-size:18px;background:#0d203adc;line-height:1.15;gap:14px;text-align:left;cursor:pointer;}
+#startBtns .btn svg{width:26px;height:26px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;}
+#startBtns .btn.primary{background:linear-gradient(110deg,#ffe7a9,#ffbc62);color:#312011;border-color:#ffebb9;font-weight:700;min-height:62px;font-size:20px;box-shadow:0 6px 20px #050f262e;}
+#startBtns .btn:hover,#startBtns .btn:focus-visible{border-color:#fff4d1;box-shadow:0 0 0 2px #ffd99155;}
+#startBtns .btn.primary svg{stroke-width:2;}
+#startBtns .btn:disabled,#startBtns .btn[hidden]{display:none;}
+#startBtns .minor-actions{display:flex;gap:10px;}
+#startBtns .minor-actions .btn{flex:1;justify-content:center;font-size:16px;padding:9px 8px;background:#0d1a3090;border-color:#ffffff38;gap:8px;}
+#startBtns .minor-actions .btn svg{width:20px;height:20px;}
+#startBtns #btnValleyStart::after{content:"";display:block;margin-left:auto;width:9px;height:9px;border-right:2px solid;border-top:2px solid;transform:rotate(45deg);}
+#btnValley{width:100%;text-align:left;margin:10px 0;padding:14px;min-height:80px;border-radius:14px;justify-content:flex-start;background:linear-gradient(110deg,#473852,#243557);border-color:#f7ce8b;}
+#btnValley .mk{min-width:36px;color:#ffda8c;}
+#valleyFinish{background:linear-gradient(90deg,transparent 40%,#10193344);backdrop-filter:none;-webkit-backdrop-filter:none;align-items:flex-end;justify-content:flex-end;padding:var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);}
+#valleyFinish .panel{width:min(370px,42vw);padding:23px;background:linear-gradient(155deg,#243657f5,#141d38f5);border-color:#f1cb86aa;box-shadow:0 6px 22px #09132840;}
+#valleyFinish .sub{opacity:.95;line-height:1.5;margin:8px 0 13px;}
+#valleyFinish .adventure-label{margin:0 0 8px;}
+#valleyFinish .finish-secondary .btn{flex:1;min-height:48px;padding:10px;}
+#valleyFinish h2{font-family:Georgia,serif;color:#ffda94;}
+#valleyFinish .wide{font-size:17px;padding:8px 10px;margin:0;}
+#hud.valley #tracker,#hud.valley #dialog,#hud.valley #direction,#hud.valley .btn{background:#101d3bc9;border-color:#fbd28da1;}
+#hud.valley #tracker{border-color:#ffca7b;}
+#hud.valley #btnAct{background:linear-gradient(115deg,#ffe6a9,#f9b058);color:#302014;font-weight:700;box-shadow:0 3px 20px #ffba4b40;gap:9px;}
+#hud.valley #btnAct::before{content:"♫";font:23px Georgia,serif;}
+#hud.valley #gauges .gauge:nth-child(2){display:none;}
+#hud.valley #chapterTag{opacity:.98;color:#fff2d2;}
+#hud.valley #tracker h4,#hud.valley #dialog b,#hud.valley #directionArrow{color:#ffda90;}
+#hud.valley #tracker span{opacity:.95;}
+#hud.valley #hint{background:#101d3bd9;}
+#hud.valley #dialog{width:min(480px,51vw);padding:13px 18px;}
+#hud.valley #dialog p{font-size:clamp(15px,1.55vw,20px);}
+#hud.valley #directionArrow{line-height:1;}
+#hud.valley #tracker{top:calc(var(--safe-t) + 140px);}
+#hud.valley #btnListen{margin-left:6px;}
+#hud.valley.is-shot #tracker, #hud.valley.is-shot #direction, #hud.valley.is-shot #chapterTag, #hud.valley.is-shot #gauges, #hud.valley.is-shot #btnGallop, #hud.valley.is-shot #btnJump{opacity:0;pointer-events:none;}
+#hud.valley.is-shot #joyBase{opacity:.23;}
+#hud.valley.is-shot #joyBase.active{opacity:1;}
+#hud.valley.is-shot #btnMap, #hud.valley.is-shot #btnLog{visibility:hidden;}
+#hud.valley.is-shot #btnPause{opacity:.55;}
+#hud.valley #btnAct.on{pointer-events:auto;}
+#hud.valley #tracker,#hud.valley #chapterTag,#hud.valley #gauges{transition:opacity .32s;}
+@media(max-height:730px){
+  #startBtns{margin-top:20px;gap:8px;width:min(100%,320px);}
+  #startBtns .btn,#startBtns .btn.primary{font-size:17px;min-height:48px;padding:9px 14px;}
+  #title{font-size:clamp(58px,12.5vh,88px);}
+  #chapterLine{margin-bottom:14px;}
+  #tagline{margin-top:18px;font-size:16px;}
+}
+@media(max-height:610px){
+  #startInner{padding-left:max(4vw,var(--safe-l));width:min(47vw,420px);max-width:none;}
+  #title{font-size:clamp(39px,12.5vh,69px);line-height:1;}
+  #title em{display:inline;margin-left:.12em;}
+  #tagline,#chapterLine{display:none;}
+  #startBtns{margin-top:14px;gap:7px;}
+  #startBtns .btn,#startBtns .btn.primary,#startBtns .minor-actions .btn{font-size:15px;min-height:44px;padding:6px 12px;gap:9px;}
+  #startBtns .btn svg{width:22px;height:22px;}
+  #startBtns .minor-actions .btn{padding:6px 4px;font-size:14px;}
+  #valleyFinish .panel{width:min(330px,45vw);padding:14px 17px;}
+  #valleyFinish h2{font-size:23px;}
+  #valleyFinish .sub{font-size:14px;margin-bottom:8px;}
+  #hud.valley #tracker{top:calc(var(--safe-t) + 106px);width:182px;padding:7px 9px;}
+  #hud.valley #tracker p{font-size:13px;}
+  #hud.valley #tracker span{font-size:12px;}
+  #hud.valley #tracker h4{display:none;}
+  #hud.valley #dialog{width:43vw;padding:8px 12px;}
+  #hud.valley #dialog b{font-size:12px;margin-bottom:2px;}
+  #hud.valley #dialog p{font-size:14px;}
+  #hud.valley #btnAct{right:2px;bottom:127px;min-width:145px;}
+}
+@media(max-height:460px){
+  #hud.valley #tracker{top:var(--safe-t);left:var(--safe-l);right:auto;width:min(230px,33vw);padding:7px 10px;}
+  #hud.valley #gauges{display:none;}
+  #hud.valley #direction{top:calc(var(--safe-t) + 56px);}
+  #hud.valley #dialog{bottom:var(--safe-b);}
+  #hud.valley #btnAct{bottom:125px;}
+  #hud.valley #btnJump{bottom:8px;}
+  #hud.valley #btnGallop{bottom:30px;}
+}
+@media(max-height:360px){#title{font-size:32px;}#startBtns{margin-top:6px;gap:5px;}#startInner{padding-top:6px;padding-bottom:6px;}}

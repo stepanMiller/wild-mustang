@@ -14,6 +14,10 @@ import { applyIcons } from './ui-icons.js';
 import { createContactShadows } from './contact-shadows.js';
 import { attachCharacters } from './characters/characters.js';
 import { decorateHeroFallback } from './characters/hero-appearance.js';
+import { createValleySong } from './adventures/valley-song.js';
+import { makeValleyMeadow } from './valley-landscape.js';
+import { VALLEY_LAYOUT } from './adventures/valley-state.js';
+import { createSpeechDirector, lineId, RESCUE_RETURN } from './story/voices.js';
 import { createHerdRescue } from './adventures/herd-rescue.js';
 import { RESCUE_LAYOUT } from './adventures/rescue-state.js';
 import { CHAPTERS, createStoryEnvironment } from './story/index.js';
@@ -44,7 +48,7 @@ const S = {
 };
 const G = {
   chapter:1, completedChapters:[], finished:false,
-  activeAdventure:null, adventures:{herdRescue:null},
+  activeAdventure:null, adventures:{herdRescue:null,valleySong:null},
   questSteps:0, phase:'menu',        // menu | tutorial | meet | quests | cine | done
   tutStep:0,
   quest:0,             // индекс текущего задания
@@ -129,7 +133,21 @@ rim.position.set(-35, 12, -55); scene.add(rim);
 const sky = createPrairieSky(THREE, hashRand(0x78cc3));
 scene.add(sky);
 const skyUniforms = sky.material.uniforms;
+let sunsetTexture;
 function chapterLight(id) {
+  skyUniforms.dusk.value = 0;
+  if (id === 'evening') {
+    if (!sunsetTexture) {
+      sunsetTexture = new THREE.TextureLoader().load(import.meta.env.BASE_URL + 'assets/valley-sky.webp', texture => {
+        skyUniforms.paintedSky.value = texture;
+        if (G.phase === 'valley') skyUniforms.dusk.value = 1;
+      }, undefined, () => { sunsetTexture = null; });
+    }
+    if (skyUniforms.paintedSky.value) skyUniforms.dusk.value = 1;
+  }
+  rim.intensity = id === 'evening' ? 1.28 : .22;
+  fill.intensity = id === 'evening' ? .40 : .16;
+  rim.position.set(...(id === 'evening' ? [47,18,-75] : [-35,12,-55]));
   const style = LANDSCAPE_STYLES[id];
   sun.color.setHex(style.light).convertSRGBToLinear();
   fill.color.setHex(style.fill).convertSRGBToLinear();
@@ -169,13 +187,15 @@ const ground = new THREE.Mesh(groundGeo, new THREE.MeshLambertMaterial({
   vertexColors: true, map: groundTexture(THREE, hashRand(0x571d)),
 }));
 scene.add(ground);
+const daylightGround = ground.material;
+let duskGround;
 
 /* --- вода --- */
 const windU = {value:0};
 const water = createCreek({size:GSIZE,riverX,riverWidth,heightAt:hAt,waterY:WATER_Y,clock:windU});
 scene.add(water);
 
-scene.add(createPrairieRanges(THREE, valleyRand));
+const ranges=createPrairieRanges(THREE, valleyRand); scene.add(ranges);
 
 /* --- трава (инстансы с ветром) --- */
 let grass=null, grassCount=0, grassBase=[], grassAnchor=new THREE.Vector3(9999,0,9999);
@@ -184,7 +204,7 @@ function buildGrass(){
   grassCount = [1450, 2500, 4850][S.quality];
   const bg=grassTuftGeometry();
   const cols=[]; const pos=bg.attributes.position;
-  const grassStyle=LANDSCAPE_STYLES[G.chapter];
+  const grassStyle=LANDSCAPE_STYLES[G.phase==='valley'?'evening':G.chapter];
   const dark=new THREE.Color(grassStyle.grassDark).convertSRGBToLinear(), lite=new THREE.Color(grassStyle.grassLight).convertSRGBToLinear();
   for(let i=0;i<pos.count;i++){ const t=clamp(pos.getY(i)/1.5,0,1);
     const c=dark.clone().lerp(lite,t*t); cols.push(c.r,c.g,c.b); }
@@ -207,6 +227,7 @@ function buildGrass(){
   };
   grass = new THREE.InstancedMesh(bg, mat, grassCount);
   grass.frustumCulled = false;
+  grass.visible=G.phase!=='valley';
   grassBase = [];
   const random=hashRand(0x59b90), tint=new THREE.Color();
   for(let i=0;i<grassCount;i++) {
@@ -219,6 +240,12 @@ function buildGrass(){
 }
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(),
       _p = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler();
+function activeLayout(){
+  return G.phase==='valley'?VALLEY_LAYOUT:G.phase==='rescue'?RESCUE_LAYOUT:CHAPTERS[G.chapter];
+}
+function activeObstacles(){
+  return G.phase==='valley'?valleyObstacles:G.phase==='rescue'?rescueObstacles:obstacles;
+}
 function refreshGrass(px,pz){
   const F = 110;
   for(let i=0;i<grassCount;i++){
@@ -226,7 +253,7 @@ function refreshGrass(px,pz){
     let x = ((b.x - px + F*0.5) % F + F) % F - F*0.5 + px;
     let z = ((b.z - pz + F*0.5) % F + F) % F - F*0.5 + pz;
     const y = hAt(x,z);
-    const route=G.phase==='rescue'?RESCUE_LAYOUT.route:CHAPTERS[G.chapter].route;
+    const route=activeLayout().route;
     let routeDistance=Infinity;
     for(let j=1;j<route.length;j++){
       const a=route[j-1],b=route[j],dx=b[0]-a[0],dz=b[1]-a[1];
@@ -566,32 +593,44 @@ const birds=[];
    5. АУДИО
    ================================================================ */
 const A=createAdventureAudio({baseURL:import.meta.env.BASE_URL,settings:S});
-let lastNarration=null,narrationGeneration=0,escortHintShown=false;
+const speech=createSpeechDirector(A);
+let escortHintShown=false;
 const tutorialCues=['tutorial-move','tutorial-look','tutorial-gallop','tutorial-jump','tutorial-alex'];
 function currentCue(){
+  if(G.phase==='valley')return valley.guideId();
+  if(G.phase==='rescue')return 'rescue-resume-'+rescue.stage;
+  if(G.phase==='cine')return cineStep<0?lineId(QUESTS[G.quest].lines?.[0]?.text):cineStep<CINE.length?'story-cine-'+G.chapter+'-'+(cineStep+1):null;
   return G.phase==='tutorial'?tutorialCues[G.tutStep]:G.phase==='meet'?'tutorial-alex':G.phase==='quests'?QUESTS[G.quest]?.id:null;
 }
 function narrateGuide(force=false){
-  const id=currentCue();if(!id||G.paused)return;
-  const key=G.chapter+':'+G.phase+':'+id;
-  if(!force && lastNarration===key)return;
-  if(A.status().context!=='running')return;
-  lastNarration=key;const generation=++narrationGeneration;
-  if(S.voice)A.playCue(id).then(played=>{if(!played&&generation===narrationGeneration&&lastNarration===key)lastNarration=null;});
+  if(!G.paused && S.voice)speech.objective(currentCue(),force);
 }
+let readAlong=null, readUntil=0;
 function updateVoiceCaption(){
-  const id=A.cue,caption=$('#voiceCaption'),shown=!!id && S.subs && !G.paused;
+  // Leave short instructions visible for a full reading window even on slow
+  // devices, where a clip may finish in just two or three rendered frames.
+  const live=A.cue;
+  if(G.paused || !S.voice || !S.subs || readAlong!==currentCue())readAlong=null;
+  if(live && !/^(story|valley|rescue)-/.test(live)){
+    if(readAlong!==live){readAlong=live;readUntil=G.playTime+4.6;}
+  }else if(live || G.playTime>=readUntil)readAlong=null;
+  const id=live||readAlong,caption=$('#voiceCaption');
+  const dialogue=id && /^(story|valley|rescue)-/.test(id);
+  const shown=!!id && S.subs && !G.paused && (!dialogue || !$('#dialog').classList.contains('on')) && G.phase!=='cine';
   caption.hidden=!shown;$('#trackSub').hidden=shown;
   if(shown && caption.textContent!==AUDIO_CUE_TEXT[id])caption.textContent=AUDIO_CUE_TEXT[id];
 }
-function initAudio(){
-  A.reset();lastNarration=null;A.setSettings(S);
+function initAudio(){ readAlong=null;A.reset();speech.clear();A.setSettings(S); }
+function soundAt({cue,x,z,note=0}){
+  const dx=x-P.x,dz=z-P.z,d=Math.hypot(dx,dz);
+  const pan=(dx*Math.cos(cam.yaw)-dz*Math.sin(cam.yaw))/Math.max(d,1);
+  void A.playAccent(cue,pan,note,d);
 }
 function hoofSurface(){
   const bank=Math.abs(P.x-riverX(P.z));
   if(bank<riverWidth(P.z)+3)return 'sand';
   if(hAt(P.x,P.z)>17)return 'hard';
-  const route=G.phase==='rescue'?RESCUE_LAYOUT.route:CHAPTERS[G.chapter].route;
+  const route=activeLayout().route;
   const trail=nearestSafeTrailPoint(route,P.x,P.z,()=>true);
   return trail && Math.hypot(P.x-trail[0],P.z-trail[1])<2.6?'ground':'grass';
 }
@@ -751,6 +790,7 @@ const cameraBlocks=[...obstacles,...cameraCanopies,...storyWorld.cameraObstacles
 const convertedStoryMats=new Set();
 Object.values(storyWorld.groups.chapters).forEach(g=>g.traverse(o=>{if(o.material?.color && !convertedStoryMats.has(o.material)){o.material.color.convertSRGBToLinear();convertedStoryMats.add(o.material);}}));
 function questTarget(){
+  if(G.phase==='valley') return valley.target();
   if(G.phase==='rescue') return rescue.target();
   if(G.phase==='meet') return [alex.position.x,alex.position.z];
   if(['tutorial','done','epilogue','cine','menu'].includes(G.phase)) return null;
@@ -764,7 +804,16 @@ function questTarget(){
   return q.target;
 }
 function updateTracker(){
-  $('#btnListen').hidden=G.phase==='rescue';
+  $('#btnListen').hidden=!S.voice || !currentCue();
+  if(G.phase==='valley'){
+    storyWorld.setQuest(-1);
+    const task=valley.tracker();
+    $('#chapterTag').textContent='Песня долины · '+task.mission+' / 3';
+    $('#log .sub').textContent='Песня долины';
+    $('#trackTitle').textContent=task.title;
+    $('#trackSub').textContent=task.subtitle;
+    return;
+  }
   if(G.phase==='rescue'){
     storyWorld.setQuest(-1);
     const task=rescue.tracker();
@@ -792,10 +841,15 @@ function updateTracker(){
 }
 function renderLog(){
   const el = $('#questList'); el.innerHTML='';
-  if(G.phase==='rescue'){
-    const stage=rescue.snapshot().stage;
-    const index=['watch','roundup','captive','escape','complete'].indexOf(stage);
-    const tasks=[['Найти диких лошадей','Подойди к поляне рядом с лагерем.'],
+  if(G.phase==='rescue'||G.phase==='valley'){
+    const song=G.phase==='valley';
+    const stage=song?valley.stage:rescue.stage;
+    const index=song?(valley.isComplete()?3:valley.tracker().mission-1):['watch','roundup','captive','escape','complete'].indexOf(stage);
+    const tasks=song?[
+      ['Огоньки в траве','Позови жеребёнка. Подойди к нему шагом и немного постой рядом.'],
+      ['Три колокольчика','Пробеги с малышом под тремя арками. Послушай, как он тебе отвечает.'],
+      ['Песня для мамы','На поляне откликнись на три ноты малыша. Подожди, пока из-за холма покажется табун.']
+    ]:[['Найти диких лошадей','Подойди к поляне рядом с лагерем.'],
       ['Проследить за отрядом','Кавалеристы ловят лошадей и ведут их в загон.'],
       ['Открыть загон','Подойди к воротам и толкни засов.'],
       ['Вывести табун','Иди по золотым отметкам на тихую поляну.']];
@@ -843,6 +897,7 @@ const TUT = [
 let actTarget=null;
 function nearestAction(){
   if(G.paused) return null;
+  if(G.phase==='valley') return valley.action(P);
   if(G.phase==='rescue') return rescue.action(P);
   if(G.phase==='meet'){
     const d=Math.hypot(P.x-alex.position.x,P.z-alex.position.z);
@@ -920,20 +975,34 @@ function addTrust(v){
 let hintT=0, toastT=0, dlgT=0;
 function hint(t){ if(!S.hints) return; $('#hint').textContent=t; $('#hint').classList.add('on'); hintT=5.5; }
 function toast(t){ $('#toast').textContent=t; $('#toast').classList.add('on'); toastT=2.2; }
-function say(who,text){
+function say(who,text,id=lineId(text)){
+  if(S.voice)speech.character(id);
   if(!S.subs) return;
   $('#dlgWho').textContent=who; $('#dlgText').textContent=text;
   $('#dialog').classList.add('on'); dlgT=4.5;
 }
 function screen(id,on){ $(id).classList[on?'add':'remove']('on'); }
-function pauseGame(p){
+function pauseGame(p,initial=false){
   G.paused=p;
-  if(p){clearInput();lastNarration=null;++narrationGeneration;A.pause();}
-  else A.resume().then(ok=>{if(ok&&!G.paused)narrateGuide();});
+  if(p){clearInput();speech.clear();A.pause();}
+  else A.resume().then(ok=>{
+    if(!ok||G.paused)return;
+    speech.unlock();
+    if(!initial)narrateGuide();
+  });
 }
 
 /* --- кнопки меню --- */
-$('#btnPlay').onclick = ()=>startGame(false);
+$('#btnPlay').onclick = ()=>startGame(!!G.activeAdventure && !!G.checkpoint,1,true);
+const playValley=()=>startValley(!!G.adventures.valleySong && G.adventures.valleySong.stage!=='complete');
+$('#btnValley').onclick=playValley;
+$('#btnValleyStart').onclick=playValley;
+$('#btnValleyAgain').onclick=()=>startValley(false);
+$('#btnValleyMenu').onclick=toMenu;
+$('#btnValleyRoam').onclick=()=>{
+  screen('#valleyFinish',false);$('#hud').classList.add('on');
+  resetTo(P.x,P.z);pauseGame(false,true);updateTracker();
+};
 $('#btnContinue').onclick = ()=>{ if(G.hasSave||G.checkpoint) startGame(true); else startGame(false); };
 $('#btnChapters').onclick = ()=>{renderChapters();screen('#chapters',true);};
 $('#btnCloseChapters').onclick = ()=>screen('#chapters',false);
@@ -951,13 +1020,12 @@ $('#btnPause').onclick = ()=>{ saveCheckpoint(); pauseGame(true); screen('#pause
 $('#btnResume').onclick = ()=>{ screen('#pause',false); pauseGame(false); };
 $('#btnToMenu').onclick = ()=>{ screen('#pause',false); toMenu(); };
 $('#btnUnstuck').onclick = ()=>{
-  const chapter = CHAPTERS[G.chapter];
-  const route=G.phase==='rescue'?RESCUE_LAYOUT.route:chapter.route;
-  const collisions=G.phase==='rescue'?rescueObstacles:obstacles;
+  const {route,spawn}=activeLayout();
+  const collisions=activeObstacles();
   const point = nearestSafeTrailPoint(route,P.x,P.z,(x,z)=>{
     const ground = hAt(x,z);
     return ground >= WATER_Y+.1 && !collisions.some(o=>o.active!==false && Math.hypot(x-o.x,z-o.z)<o.r+1.5 && ground<o.top+.25);
-  }) || (G.phase==='rescue'?RESCUE_LAYOUT.spawn:chapter.spawn);
+  }) || spawn;
   resetTo(...point);
   saveCheckpoint();
   screen('#pause',false); pauseGame(false); toast('Ветер вернулся на тропу');
@@ -980,9 +1048,9 @@ function tg(id,key,after){
     S[key]=!S[key]; $(id).classList.toggle('on',S[key]); after&&after(); });
 }
 tg('#tgHints','hints',()=>{ if(!S.hints) $('#hint').classList.remove('on'); });
-tg('#tgSubs','subs');
-tg('#tgVoice','voice',()=>{A.setSettings(S);if(S.voice)narrateGuide(true);});
-$('#btnListen').onclick=()=>A.resume().then(ok=>{if(ok&&!G.paused)narrateGuide(true);});
+tg('#tgSubs','subs',()=>{if(!S.subs)$('#dialog').classList.remove('on');});
+tg('#tgVoice','voice',()=>{A.setSettings(S);if(!S.voice)speech.clear();$('#btnListen').hidden=!S.voice||!currentCue();});
+$('#btnListen').onclick=()=>A.resume().then(ok=>{if(ok&&!G.paused){speech.unlock();narrateGuide(true);}});
 tg('#tgEasy','easy',()=>{ toast(S.easy?'Упрощённое управление включено':'Обычное управление'); });
 document.querySelectorAll('.seg button').forEach(b=>{
   b.addEventListener('pointerdown',e=>{ e.stopPropagation();
@@ -1001,9 +1069,15 @@ function persist(){
   const ok=writeSave(storage,{checkpoint:G.checkpoint,completedChapters:G.completedChapters,settings:S,
     activeAdventure:G.activeAdventure,adventures:G.adventures});
   if(!ok) hint('Сохранение недоступно. Путешествие можно продолжить в этой вкладке.');
-  $('#btnContinue').disabled=!G.checkpoint && !(G.activeAdventure && G.adventures.herdRescue);
+  $('#btnContinue').disabled=!G.checkpoint && !G.activeAdventure;
 }
 function saveCheckpoint(){
+  if(G.phase==='valley' && valley?.group.visible){
+    const frame=valley.snapshot();
+    if(!frame)return;
+    G.adventures.valleySong={...frame, player:{x:P.x,z:P.z,heading:P.heading},playTime:G.playTime};
+    G.hasSave=true;persist();return;
+  }
   if(G.phase==='rescue' && !rescueStarting){
     G.adventures.herdRescue={...rescue.snapshot(),player:{x:P.x,z:P.z,heading:P.heading},playTime:G.playTime};
     G.hasSave=true;persist();return;
@@ -1020,7 +1094,7 @@ function loadSave(){
   const saved=readSave(storage);
   if(!saved){ $('#btnContinue').disabled=true; return; }
   G.checkpoint=saved.checkpoint;G.activeAdventure=saved.activeAdventure;G.adventures=saved.adventures;
-  G.hasSave=!!saved.checkpoint || !!(G.activeAdventure && G.adventures.herdRescue);
+  G.hasSave=!!saved.checkpoint || !!G.activeAdventure;
   G.completedChapters=saved.completedChapters;
   for(const key of ['music','sfx','camSens','quality']) if(Number.isFinite(saved.settings[key]))
     S[key]=clamp(saved.settings[key],key==='camSens'?0.2:0,key==='quality'?2:key==='camSens'?2:1);
@@ -1064,13 +1138,14 @@ function applyCheckpoint(checkpoint){
   P.heading=c.heading; resetTo(c.x,c.z); cam.yaw=P.heading+Math.PI;
   return true;
 }
-function startGame(cont,chapter=1){
+function startGame(cont,chapter=1,storyOnly=false){
+  if(cont && !storyOnly && G.activeAdventure==='valley-song' && G.adventures.valleySong){startValley(true);return;}
   if(!cont && chapter>1 && !G.completedChapters.includes(chapter-1)) return;
-  if(cont && G.activeAdventure==='herd-rescue' && G.adventures.herdRescue){startRescue(true);return;}
-  if(G.phase==='rescue')saveCheckpoint();
-  rescue.stop();G.activeAdventure=null;storyWorld.groups.root.visible=true;herdTrail.visible=true;
+  if(cont && !storyOnly && G.activeAdventure==='herd-rescue' && G.adventures.herdRescue){startRescue(true);return;}
+  if(G.phase==='rescue'||G.phase==='valley')saveCheckpoint();
+  stopValley();rescue.stop();G.activeAdventure=null;storyWorld.groups.root.visible=true;herdTrail.visible=true;
   initAudio();
-  ['#start','#finish','#rescueFinish','#chapters','#pause','#map','#log','#settings'].forEach(id=>screen(id,false));
+  ['#start','#finish','#rescueFinish','#valleyFinish','#chapters','#pause','#map','#log','#settings'].forEach(id=>screen(id,false));
   $('#hud').classList.add('on'); joyLayout();
   if(cont && G.checkpoint && applyCheckpoint(G.checkpoint)) toast('Продолжаем путь');
   else {
@@ -1087,13 +1162,60 @@ function startGame(cont,chapter=1){
   $('#btnSkipTutorial').hidden=G.phase!=='tutorial';
   hint(G.phase==='tutorial'?TUT[G.tutStep].s:QUESTS[G.quest]?.s || 'Подойди к Алексу.');
 }
-let rescueStarting=false,rescueSaveTimer=0;
+let rescueStarting=false,rescueSaveTimer=0,winDelay=0;
+let valley=null,valleyObstacles=[],valleySaveTimer=0;
+function stopValley(){
+  valley?.stop();
+  ground.material=daylightGround;
+  if(grass)grass.visible=true;
+  ranges.visible=true;
+  $('#hud').classList.remove('valley','is-shot');
+  skyUniforms.dusk.value=0;
+}
+function startValley(cont=false){
+  if(G.phase!=='valley')saveCheckpoint();
+  const saved=cont?G.adventures.valleySong:null;
+  pauseGame(true);initAudio();rescue.stop();
+  ['#start','#finish','#rescueFinish','#valleyFinish','#chapters','#pause','#map','#log','#settings'].forEach(id=>screen(id,false));
+  if(!valley){
+    valley=createValleySong({THREE,scene,hAt,normalAt,makeHorse,hero:horse,onEvent:onValleyEvent});
+    valleyObstacles=[...obstacles,...valley.obstacles];
+    duskGround=makeValleyMeadow({parent:valley.group,route:VALLEY_LAYOUT.route,hAt,size:GSIZE,random:hashRand(1266),clock:windU,actors:[horse,...valley.actors]});
+  }
+  G.phase='valley';G.activeAdventure='valley-song';
+  configureChapter(1,'evening');resetWorld();
+  ground.material=duskGround;
+  if(grass)grass.visible=false;
+  G.timeOfDay=.76;G.playTime=saved?.playTime||0;G.trust=100;G.staminaMax=G.stamina=140;G.jumpPower=9.8;
+  storyWorld.groups.root.visible=herdTrail.visible=ranges.visible=false;
+  alex.visible=foal.visible=herd.visible=branchGroup.visible=false;
+  apples.forEach(a=>a.visible=false);
+  const spawn=valley.start(saved);
+  cameraBlocks.splice(0,cameraBlocks.length,...obstacles,...cameraCanopies,...valley.cameraObstacles);
+  cam.pitch=-.057;cam.dist=10.3;P.heading=spawn.heading;resetTo(spawn.x,spawn.z);
+  refreshGrass(P.x,P.z);
+  $('#hud').classList.add('on','valley');$('#hud').classList.remove('is-shot');
+  $('#btnSkipTutorial').hidden=true;joyLayout();
+  valleySaveTimer=0;A.setScore(spawn.stage);pauseGame(false,true);updateTracker();saveCheckpoint();
+}
+function onValleyEvent(event){
+  if(G.phase!=='valley')return;
+  if(event.type==='dialog')say(event.who,event.text,event.id);
+  if(event.type==='sound')soundAt(event);
+  if(event.type==='progress'){
+    A.setScore(event.stage);saveCheckpoint();updateTracker();
+  }
+  if(event.type==='complete'){
+    saveCheckpoint();renderChapters();
+    $('#hud').classList.remove('on');screen('#valleyFinish',true);pauseGame(true);
+  }
+}
 function startRescue(cont=false){
   if(![1,2,3].every(id=>G.completedChapters.includes(id)))return;
   if(G.phase!=='rescue')saveCheckpoint();
   const saved=cont?G.adventures.herdRescue:null;
-  rescueStarting=true;pauseGame(true);initAudio();
-  ['#start','#finish','#rescueFinish','#chapters','#pause','#map','#log','#settings'].forEach(id=>screen(id,false));
+  rescueStarting=true;winDelay=0;pauseGame(true);initAudio();stopValley();
+  ['#start','#finish','#rescueFinish','#valleyFinish','#chapters','#pause','#map','#log','#settings'].forEach(id=>screen(id,false));
   configureChapter(1);resetWorld();
   G.activeAdventure='herd-rescue';G.phase='rescue';G.trust=100;G.staminaMax=140;G.stamina=140;G.jumpPower=9.8;
   G.playTime=saved?.playTime || 0;G.alexFollows=false;G.foalFreed=false;
@@ -1105,26 +1227,29 @@ function startRescue(cont=false){
   const spawn=saved?.player || {x:RESCUE_LAYOUT.spawn[0],z:RESCUE_LAYOUT.spawn[1],heading:Math.PI/2};
   P.heading=spawn.heading;resetTo(spawn.x,spawn.z);
   $('#hud').classList.add('on');$('#btnSkipTutorial').hidden=true;joyLayout();
-  rescueStarting=false;rescueSaveTimer=0;pauseGame(false);updateTracker();saveCheckpoint();
-  const returnLine={watch:'Отряд ещё здесь. Присмотрюсь к лагерю.',roundup:'Отряд ловит лошадей. Нужно держаться рядом.',
-    captive:'Лошади в загоне. Надо открыть ворота.',escape:'Ворота открыты. Выведу табун к поляне.',complete:'Табун снова свободен.'};
-  say('Ветер',cont?returnLine[rescue.snapshot().stage]:'В долине чужой отряд. Что они задумали?');
+  rescueStarting=false;rescueSaveTimer=0;A.setScore('rescue');pauseGame(false,true);updateTracker();saveCheckpoint();
+  say('Ветер',cont?RESCUE_RETURN[rescue.stage]:'В долине чужой отряд. Что они задумали?');
   hint(rescue.tracker().subtitle);
+  if(saved?.stage==='complete' && saved.stageTime<4.9)winDelay=Math.max(.1,4.9-saved.stageTime);
 }
 function finishRescue(){
-  saveCheckpoint();renderChapters();SFX.quest();
+  saveCheckpoint();renderChapters();
   $('#hud').classList.remove('on');screen('#rescueFinish',true);pauseGame(true);
 }
 function onRescueEvent(event){
   if(rescueStarting || G.phase!=='rescue')return;
   if(event.type==='dialog')say(event.who,event.text);
   if(event.type==='progress'){saveCheckpoint();updateTracker();}
-  if(event.type==='complete')finishRescue();
+  if(event.type==='sound')soundAt(event);
+  if(event.type==='complete'){
+    void A.playAccent('rescue-win');winDelay=S.voice||S.music>0?4.9:0;
+    if(!winDelay)finishRescue();
+  }
 }
 function toMenu(){
   saveCheckpoint(); pauseGame(true); $('#hud').classList.remove('on');
-  ['#pause','#map','#log','#settings','#finish','#rescueFinish','#chapters'].forEach(id=>screen(id,false));
-  screen('#start',true); $('#cine').classList.remove('on'); G.phase='menu'; renderChapters();
+  ['#pause','#map','#log','#settings','#finish','#rescueFinish','#valleyFinish','#chapters'].forEach(id=>screen(id,false));
+  screen('#start',true); $('#cine').classList.remove('on'); G.phase='menu';rescue.stop();stopValley();renderChapters();
 }
 function finishTutorial(){
   if(G.phase!=='tutorial') return;
@@ -1180,6 +1305,18 @@ function drawMap(){
   g.clearRect(0,0,FW,FW);
   g.drawImage(off,0,0,FW,FW);
   const toPx = (x,z)=>[ (x/(2*R)+0.5)*FW, (z/(2*R)+0.5)*FW ];
+  if(G.phase==='valley'){
+    g.fillStyle='#20235765';g.fillRect(0,0,FW,FW);
+    g.strokeStyle='#ffe2a2';g.lineWidth=4;g.setLineDash([5,7]);g.beginPath();
+    VALLEY_LAYOUT.route.forEach(([x,z],i)=>{const [mx,my]=toPx(x,z);i?g.lineTo(mx,my):g.moveTo(mx,my);});
+    g.stroke();g.setLineDash([]);
+    for(const [i,point] of VALLEY_LAYOUT.route.entries()){
+      const [x,y]=toPx(...point);
+      g.fillStyle='#1f2c48';g.beginPath();g.arc(x,y,13,0,TAU);g.fill();
+      g.font='bold 17px sans-serif';g.fillStyle='#ffe2a2';g.textAlign='center';g.fillText(['·','✧','1','2','3','♫'][i],x,y+6);
+    }
+    g.textAlign='start';
+  }
   if(G.phase==='rescue'){
     g.strokeStyle='#f5df9a';g.lineWidth=3;g.setLineDash([7,5]);g.beginPath();
     RESCUE_LAYOUT.route.forEach(([x,z],i)=>{const [mx,my]=toPx(x,z);i?g.lineTo(mx,my):g.moveTo(mx,my);});
@@ -1208,7 +1345,11 @@ let cineT=0, cineStep=0;
 let CINE=CHAPTERS[1].cinematic;
 function startFinale(){
   G.quest=QUESTS.length-1; saveCheckpoint();
-  G.phase='cine'; cineT=0; cineStep=-1;A.reset();lastNarration=null;++narrationGeneration;
+  G.phase='cine';cineT=0;cineStep=-1;
+  $('#cineText').classList.remove('on');
+  $('#cineText').textContent=QUESTS[G.quest].lines?.[0]?.text||'';
+  $('#cineText').classList.toggle('on',S.subs);
+  $('#dialog').classList.remove('on');
   cineStart.set(P.x,P.y,P.z);
   cineRunDuration=Math.max(1.2,Math.hypot(97-P.x,-94-P.z)/10);
   if(G.chapter===3){P.heading=Math.atan2(97-P.x,-94-P.z);}
@@ -1236,6 +1377,7 @@ function animate(){
   // Slow rendering must not slow the walk to the ford. Limit catch-up after
   // a suspended tab, and keep each collision/physics step at most 50 ms.
   const elapsed=Math.min(clock.getDelta(),0.4);
+  if(G.phase==='menu' && renderer.info.render.frame>0)return;
   const dt=G.paused && G.phase!=='menu'?0:elapsed;
   const steps=Math.max(1,Math.ceil(dt/0.05));
   let companionFrame;
@@ -1245,6 +1387,9 @@ function animate(){
 }
 
 function updateWorld(dt){
+  // Retain the last family shot while the completion panel is open, including
+  // any remaining physics substeps in the frame that opened it.
+  if(G.phase==='valley' && G.paused && $('#valleyFinish').classList.contains('on'))return;
   questCooldown=Math.max(0,questCooldown-dt);
   windU.value += dt;
 
@@ -1260,8 +1405,9 @@ function updateWorld(dt){
   const west = G.chapter === 3 ? -43 : 130;
   sun.position.set(Math.cos(sunAng) * west, Math.max(8, Math.sin(sunAng) * 90 * elevation), -85);
   const low = 1 - Math.sin(sunAng) * elevation;
-  sun.intensity = lerp(1.32, 1.16, low);
-  hemi.intensity = lerp(.82, .72, low);
+  if(G.phase==='valley')sun.position.set(55,22,-78);
+  sun.intensity = G.phase==='valley'?1.7:lerp(1.32, 1.16, low);
+  hemi.intensity = G.phase==='valley'?.85:lerp(.82, .72, low);
   skyUniforms.sunDir.value.copy(sun.position).normalize();
   skyUniforms.drift.value = (windU.value * .000065) % 1;
 
@@ -1274,14 +1420,15 @@ function updateWorld(dt){
   const galloping=IN.gallop || keys['ShiftLeft'] || keys['ShiftRight'];
   const mag = clamp(Math.hypot(mvx,mvy),0,1);
 
-  const canMove = !G.paused && ['tutorial','meet','quests','epilogue','rescue'].includes(G.phase);
-  const collisionObjects=G.phase==='rescue'?rescueObstacles:obstacles;
+  const canMove = !G.paused && ['tutorial','meet','quests','epilogue','rescue','valley'].includes(G.phase);
+  const collisionObjects=activeObstacles();
 
   /* --- скорость и направление --- */
   let target = 0;
   if(canMove && mag>0.12){
     const wantGallop = (galloping || (S.easy && mag>0.92)) && G.stamina>1;
     target = wantGallop ? 12.0 : (mag>0.62 ? 6.0 : 3.0*mag/0.62);
+    if(G.phase==='valley' && valley.stage==='trust' && Math.hypot(P.x-VALLEY_LAYOUT.foal[0],P.z-VALLEY_LAYOUT.foal[1])<12) target=Math.min(target,3.5);
     if(G.phase==='meet' && Math.hypot(P.x-alex.position.x,P.z-alex.position.z)<14) target=Math.min(target,3.0);
     const camDir = Math.atan2(-mvx, -mvy);
     const want = cam.yaw + Math.PI + camDir;
@@ -1304,6 +1451,7 @@ function updateWorld(dt){
   if(canMove && S.easy && P.grounded && P.speed>5){
     for(const o of collisionObjects){
       if(o.active===false)continue;
+      if(G.phase==='valley' && valley.obstacles.includes(o))continue;
       const fx = P.x + Math.sin(P.heading)*3.2, fz = P.z + Math.cos(P.heading)*3.2;
       if(Math.hypot(fx-o.x, fz-o.z) < o.r+0.6){ P.vy=G.jumpPower; P.grounded=false; SFX.jump(); break; }
     }
@@ -1311,13 +1459,19 @@ function updateWorld(dt){
 
   /* --- перемещение --- */
   if(canMove || !P.grounded){
-    const nx = P.x + Math.sin(P.heading)*P.speed*dt;
-    const nz = P.z + Math.cos(P.heading)*P.speed*dt;
+    let nx = P.x + Math.sin(P.heading)*P.speed*dt;
+    let nz = P.z + Math.cos(P.heading)*P.speed*dt;
     let blocked=false;
     for(const o of collisionObjects){
       if(o.active===false)continue;
       const d = Math.hypot(nx-o.x, nz-o.z);
-      if(d < o.r+1.1 && P.y < o.top){ blocked=true; break; }
+      if(d < o.r+1.1 && P.y < o.top){
+        // A grazing touch should slide around an arch, even at a slow walk.
+        if(G.phase==='valley' && valley.obstacles.includes(o) && d>.001){
+          const radius=(o.r+1.101)/d;
+          nx=o.x+(nx-o.x)*radius; nz=o.z+(nz-o.z)*radius;
+        } else { blocked=true; break; }
+      }
     }
     if(!blocked){ P.x = clamp(nx,-105,105); P.z = clamp(nz,-105,105); }
     else P.speed *= 0.35;
@@ -1454,7 +1608,7 @@ function updateWorld(dt){
   });
 
   /* --- трава --- */
-  if(grass && Math.hypot(P.x-grassAnchor.x, P.z-grassAnchor.z) > 10) refreshGrass(P.x,P.z);
+  if(grass?.visible && Math.hypot(P.x-grassAnchor.x, P.z-grassAnchor.z) > 10) refreshGrass(P.x,P.z);
 
   /* --- вода --- */
   water.position.y = WATER_Y + Math.sin(windU.value*0.9)*0.035;
@@ -1467,7 +1621,34 @@ function updateWorld(dt){
     cam.yaw += diff*clamp(dt*1.5*clamp(sp/6,0,1),0,0.2);
   }
   cameraLookPoint();
-  cam.pos.copy(constrainCameraPosition(cam.look,followCameraPosition(P,cam.yaw,cam.pitch,cam.dist,sp),hAt,cameraBlocks));
+  const desired=followCameraPosition(P,cam.yaw,cam.pitch,cam.dist,sp);
+  if(G.phase==='valley'){
+    // Frame the foal beside Veter on the first call. Keep forward input
+    // aligned with the trail as the camera slides back behind the rider.
+    if(cam.manual<=0 && (valley.stage==='echo'||valley.stage==='trust')){
+      const [x,z]=VALLEY_LAYOUT.spawn;
+      const offset=.39*clamp(1-Math.hypot(P.x-x,P.z-z)/9,0,1);
+      desired.x+=Math.cos(cam.yaw)*offset*cam.dist;
+      desired.z-=Math.sin(cam.yaw)*offset*cam.dist;
+    }
+    const focus=cam.manual>0?null:valley.focus();
+    if(focus){
+      cam.look.x=lerp(P.x,focus.x,focus.weight);cam.look.z=lerp(P.z,focus.z,focus.weight);
+      cam.look.y=lerp(cam.look.y,hAt(focus.x,focus.z)+2.0,focus.weight);
+    }
+    const portrait=cam.manual>0?null:valley.portrait();
+    const weight=portrait?.weight||0;
+    $('#hud').classList.toggle('is-shot',weight>.55);
+    if(weight>0){
+      const {x,y,z,yaw}=portrait;
+      const d=Math.max(8.35,12.9/camera.aspect);
+      cam.look.x=lerp(cam.look.x,x,weight);cam.look.y=lerp(cam.look.y,y,weight);cam.look.z=lerp(cam.look.z,z,weight);
+      desired.x=lerp(desired.x,x+Math.sin(yaw)*d,weight);
+      desired.y=lerp(desired.y,y+.7,weight);
+      desired.z=lerp(desired.z,z+Math.cos(yaw)*d,weight);
+    }
+  }
+  cam.pos.copy(constrainCameraPosition(cam.look,desired,hAt,cameraBlocks));
   camera.position.lerp(cam.pos, clamp(dt*7,0,1));
   camera.position.copy(constrainCameraPosition(cam.look,camera.position,hAt,cameraBlocks));
   camera.lookAt(cam.look);
@@ -1475,7 +1656,12 @@ function updateWorld(dt){
   /* --- прогресс сценария --- */
   if(G.phase==='rescue' && !G.paused){
     rescue.update(dt,P);rescueSaveTimer+=dt;
+    if(winDelay>0){winDelay=Math.max(0,winDelay-dt);if(!winDelay)finishRescue();}
     if(rescueSaveTimer>=5){rescueSaveTimer=0;saveCheckpoint();}
+  }
+  if(G.phase==='valley' && !G.paused){
+    valley.update(dt,P);valleySaveTimer+=dt;
+    if(valleySaveTimer>=5){valleySaveTimer=0;saveCheckpoint();}
   }
   if(G.phase==='tutorial' && !G.paused){
     const st = TUT[G.tutStep];
@@ -1509,11 +1695,11 @@ function updateWorld(dt){
   /* --- финал --- */
   if(G.phase==='cine'){
     cineT += dt;
-    const step = Math.floor(cineT/4.2);
+    const step = Math.floor((cineT-4.65)/4.65);
     if(step!==cineStep && step<CINE.length){
       cineStep=step;
-      const el=$('#cineText'); el.classList.remove('on');
-      setTimeout(()=>{ if(G.phase==='cine' && !G.paused){el.textContent=CINE[step]; el.classList.add('on');} }, 500);
+      const el=$('#cineText');el.textContent=CINE[step];el.classList.toggle('on',S.subs);
+      if(S.voice)speech.character(currentCue());
     }
     cam.yaw+=dt*(G.chapter===3?.08:.12); cam.pitch=lerp(cam.pitch,.19,dt);
     cam.dist=lerp(cam.dist,G.chapter===3?14:13,dt*.8);
@@ -1533,14 +1719,16 @@ function updateWorld(dt){
     }else if(G.chapter===1){
       herd.children.forEach((h,i)=>{h.position.x-=dt*(1+i*.07);h.position.z-=dt*.5;h.position.y=hAt(h.position.x,h.position.z);});
     }
-    if(cineT>CINE.length*4.2+2.5 && !G.finished && !G.paused) finishChapter();
+    if(cineT>(CINE.length+1)*4.65+.25 && !G.finished && !G.paused) finishChapter();
   }
 
   return companionFrame;
 }
 
 function updateFrame(dt,companionFrame){
+  if(G.phase==='valley' && G.paused && $('#valleyFinish').classList.contains('on'))return;
   A.setEnvironment({chapter:G.chapter,creek:clamp(1-Math.abs(P.x-riverX(P.z))/26,0,1),movement:clamp(P.speed/12,0,1)});
+  if(!G.paused && S.voice)speech.tick(dt);
   updateVoiceCaption();
 
   /* --- UI обновления --- */
@@ -1566,6 +1754,7 @@ function updateFrame(dt,companionFrame){
     parentGesture:companionFrame.gestures.parent,foalFreed:G.foalFreed,
     herdGesture:G.phase==='cine' && G.chapter===3?'sniff':'graze',
     alexGesture:companionFrame.gestures.alex ?? (G.phase==='meet' && G.trust>=35?'offer':G.phase==='epilogue'?'wave':undefined)});
+  if(G.phase==='valley' && !G.paused)valley.pose(dt);
   updateGuidance();
 }
 
@@ -1585,9 +1774,10 @@ ring.rotation.x=-Math.PI/2; beacon.add(ring);
 const diamond=new THREE.Mesh(new THREE.OctahedronGeometry(.5),new THREE.MeshBasicMaterial({color:0xffde8b}));
 diamond.position.y=3.2; beacon.add(diamond);scene.add(beacon);
 function updateGuidance(){
-  const t=questTarget(); beacon.visible=!!t && !G.paused && ['meet','quests','rescue'].includes(G.phase);
+  const t=questTarget(); beacon.visible=!!t && !G.paused && ['meet','quests','rescue','valley'].includes(G.phase);
   const el=$('#direction'); el.hidden=!beacon.visible;
   if(!beacon.visible) return;
+  if(G.phase==='valley')beacon.visible=false;
   // A nearby beacon can sit between the chase camera and Veter. Keep the ground
   // ring and screen guidance, but leave the horse and roundup unobscured.
   diamond.visible=G.phase!=='rescue' || Math.hypot(t[0]-P.x,t[1]-P.z)>=8;
@@ -1602,6 +1792,8 @@ if((import.meta.env.DEV || __TEST_MODE__) && ['localhost','127.0.0.1'].includes(
     snapshot:()=>({phase:G.phase,chapter:G.chapter,quest:G.quest,tutStep:G.tutStep,
       activeAdventure:G.activeAdventure,rescue:rescue.group.visible?rescue.snapshot():G.adventures.herdRescue,
       rescueVisible:rescue.group.visible,
+      valley:valley?.group.visible?valley.snapshot():G.adventures.valleySong,valleyVisible:!!valley?.group.visible,
+      portrait:valley?.group.visible?valley.portrait():null,
       trust:G.trust,apples:G.apples,freeProgress:G.freeProgress,foalFreed:G.foalFreed,
       position:{x:P.x,y:P.y,z:P.z},grounded:P.grounded,speed:P.speed,paused:G.paused,
       heading:P.heading,camera:{yaw:cam.yaw,pitch:cam.pitch,dist:cam.dist,
@@ -1620,8 +1812,8 @@ if((import.meta.env.DEV || __TEST_MODE__) && ['localhost','127.0.0.1'].includes(
     teleport:resetTo,target:questTarget,terrain:hAt,
     setInput:({x=0,y=0,gallop=false,jump=false})=>{IN.move.set(x,y);IN.gallop=gallop;IN.jump=jump;},
     cameraLook:()=>cam.manual=2,interact:doInteract,save:saveCheckpoint,
-    finishCinematic:()=>cineT=CINE.length*4.2+3,
-    objects:()=>({alex:{x:alex.position.x,z:alex.position.z},apples:apples.map(a=>({x:a.userData.bx,z:a.userData.bz,taken:a.userData.taken})),quests:QUESTS.map(q=>({...q})),obstacles:(G.phase==='rescue'?rescueObstacles:obstacles).filter(o=>o.active!==false).map(o=>({...o})),rescue:{layout:RESCUE_LAYOUT}})
+    finishCinematic:()=>cineT=(CINE.length+1)*4.65+1,
+    objects:()=>({alex:{x:alex.position.x,z:alex.position.z},apples:apples.map(a=>({x:a.userData.bx,z:a.userData.bz,taken:a.userData.taken})),quests:QUESTS.map(q=>({...q})),valley:{layout:VALLEY_LAYOUT},obstacles:activeObstacles().filter(o=>o.active!==false).map(o=>({...o})),rescue:{layout:RESCUE_LAYOUT}})
   };
 }
 
@@ -1653,13 +1845,13 @@ function alignCompanion(actor,dt){
   slopeQ.multiply(headingQ);actor.quaternion.slerp(slopeQ,Math.min(1,dt*8));
 }
 const contactShadows=createContactShadows(THREE,scene,[{actor:horse,width:2.8,length:4.2},{actor:foal,width:1.5,length:2.3},{actor:alex,width:1.1,length:1.1},...herd.children.map(actor=>({actor,width:2.6,length:3.8}))],hAt,normalAt,sun);
-function configureChapter(id){
+function configureChapter(id,style=id){
   G.chapter=id; QUESTS=CHAPTERS[id].quests; CINE=CHAPTERS[id].cinematic;
   cameraBlocks.splice(0,cameraBlocks.length,...obstacles,...cameraCanopies,...storyWorld.cameraObstacles(id));
-  chapterLight(id);
-  paintLandscape(THREE,groundGeo,id,riverX);
+  chapterLight(style);
+  paintLandscape(THREE,groundGeo,style,riverX);
   if(grass){
-    const tones=LANDSCAPE_STYLES[id],dark=new THREE.Color(tones.grassDark).convertSRGBToLinear(),light=new THREE.Color(tones.grassLight).convertSRGBToLinear();
+    const tones=LANDSCAPE_STYLES[style],dark=new THREE.Color(tones.grassDark).convertSRGBToLinear(),light=new THREE.Color(tones.grassLight).convertSRGBToLinear();
     const p=grass.geometry.attributes.position,c=grass.geometry.attributes.color,tint=new THREE.Color();
     for(let i=0;i<p.count;i++){const t=clamp(p.getY(i)/1.5,0,1);tint.copy(dark).lerp(light,t*t);c.setXYZ(i,tint.r,tint.g,tint.b);}
     c.needsUpdate=true;
@@ -1678,10 +1870,20 @@ function configureChapter(id){
 function renderChapters(){
   document.querySelectorAll('[data-chapter]').forEach(b=>{
     const id=+b.dataset.chapter,done=G.completedChapters.includes(id),unlocked=id===1||G.completedChapters.includes(id-1);
-    b.disabled=!unlocked;b.classList.toggle('done',done);b.classList.toggle('now',id===G.chapter && G.activeAdventure!=='herd-rescue');
+    b.disabled=!unlocked;b.classList.toggle('done',done);b.classList.toggle('now',id===G.chapter && !G.activeAdventure);
     b.querySelector('span').textContent=done?'Пройдено. Можно повторить.':unlocked?'Можно начать.':'Сначала пройди главу '+(id-1)+'.';
   });
   const unlocked=[1,2,3].every(id=>G.completedChapters.includes(id));
+  const song=G.adventures.valleySong;
+  $('#btnValley').classList.toggle('done',song?.stage==='complete');
+  $('#btnValley').classList.toggle('now',G.activeAdventure==='valley-song');
+  $('#btnValley span').textContent=song?.stage==='complete'?'Мама нашлась. Можно спеть ещё раз.':song?'Продолжить с последней встречи.':'Найди малыша и сыграй с ним песню.';
+  const continuing=G.activeAdventure==='valley-song' && song?.stage!=='complete';
+  $('#btnValleyStart').hidden=continuing;
+  $('#btnContinue').classList.toggle('primary',continuing);
+  $('#btnValleyStart span').textContent=song?.stage==='complete'?'Песня долины · Ещё раз':'Песня долины';
+  $('#btnContinue span').textContent=G.activeAdventure==='valley-song'?(continuing?'Песня долины · Продолжить':'Гулять с табуном'):G.activeAdventure==='herd-rescue'?'Продолжить спасение':'Продолжить путь';
+  $('#btnPlay span').textContent=G.activeAdventure&&G.checkpoint?'Вернуться к основной истории':G.checkpoint?'Начать сначала':'Дорога домой';
   const saved=G.adventures.herdRescue;
   $('#btnRescue').disabled=!unlocked;$('#btnRescueStart').hidden=!unlocked;
   $('#btnRescue').classList.toggle('done',saved?.stage==='complete');

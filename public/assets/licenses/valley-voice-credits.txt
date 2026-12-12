@@ -1,0 +1,54 @@
+«Ветер прерий» / Wild Mustang
+Русская речь в диалогах и заставках. Проверено 12 декабря 2026 г.
+
+Записи story-*.mp3, rescue-*.mp3 и valley-*.mp3 в assets/audio/voice/
+Текст игры, постановка и обработка © 2026 Wild Mustang Contributors.
+Готовые записи распространяются на условиях Creative Commons Attribution 4.0
+International (CC BY 4.0) в пределах прав авторов проекта.
+https://creativecommons.org/licenses/by/4.0/
+
+Пример указания авторства
+«Ветер прерий», русские реплики. Wild Mustang Contributors, 2026.
+Синтез речи Piper, голоса denis и dmitri, Nabu Casa Voice Datasets.
+CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+При изменении записей перечислите внесённые изменения.
+
+Эти условия относятся только к названным файлам. Подсказки RHVoice,
+программный код, музыка и другие звуки имеют отдельные лицензии.
+В игре нет речевых моделей и движка синтеза. Голоса созданы локально.
+Дикторы исходных наборов не записывали диалоги для этой игры.
+Их участие в проекте или его одобрение не подразумевается.
+
+Sources and scope
+Offline rendering with Piper 1.9.1 (GPL-3.0-or-later, authoring tool only)
+https://github.com/OHF-Voice/piper1-gpl
+Neural voice repository rhasspy/piper-voices (repository metadata MIT)
+https://huggingface.co/rhasspy/piper-voices/blob/5e5cbfd83ff2692b1220d72e3effc4a4a62c6dd7/README.md
+https://huggingface.co/rhasspy/piper-voices/blob/375a0fe641dea077c2a47b4e9a056d6da521eed3/README.md
+Russian speech datasets denis and dmitri, collected by Nabu Casa under CC0.
+https://github.com/OHF-Voice/voice-datasets/blob/1692a7c509e35eceb5d3bd6a7581a104629ded0f/README.md
+https://creativecommons.org/publicdomain/zero/1.0/
+These are source dataset terms. The project chose CC BY 4.0 for its own
+finished recordings. No source utterances, model files or software from
+the voice projects are redistributed as part of this audio set.
+
+Production
+Offline speech synthesis, Russian stress corrections, character-specific pitch, pacing and pauses, high-pass EQ, loudness matching and 24 kHz mono MP3 encoding.
+The complete text, file sizes, duration, SHA-256 and model for each clip
+are listed in assets/audio/audio-manifest.json.
+
+Model card references and fingerprints
+
+ru_RU-denis-medium
+https://huggingface.co/rhasspy/piper-voices/blob/375a0fe641dea077c2a47b4e9a056d6da521eed3/ru/ru_RU/denis/medium/MODEL_CARD
+Dataset license listed on model card: CC0
+SHA-256 ONNX: 15fab56e11a097858ee115545d0f697fc2a316c41a291a5362349fb870411b0a
+SHA-256 configuration: 831c860dac0b5073eaa81610a0a638ec23d90a6cf8e5f871b4485c2cec3767c8
+SHA-256 model card: f037c8ec8b6574de644bf9e5916c749e83d4ff297facd97895b56d733f6ba3fe
+
+ru_RU-dmitri-medium
+https://huggingface.co/rhasspy/piper-voices/blob/5e5cbfd83ff2692b1220d72e3effc4a4a62c6dd7/ru/ru_RU/dmitri/medium/MODEL_CARD
+Dataset license listed on model card: CC0
+SHA-256 ONNX: 9ed9941bac7373f2ec1be36627e0e71a349a59ca5522d4363fd50701db05193a
+SHA-256 configuration: c3741c9c1558fc38e902fd80d39155c32a7d019d7d17e3a43eac66b7bd3fbe09
+SHA-256 model card: 4da875aca6642bd96f0327705e874cbbcc44bc1790ee1d08b3fc0eb266523e5d

@@ -1,5 +1,8 @@
 // Original prairie palette in sRGB, converted to linear light for vertex paint.
 export const LANDSCAPE_STYLES = {
+  evening: { gold:0xae7854, green:0x40565a, dry:0xc9814b, rock:0x665776, sand:0xc79273,
+    sky:0x23376b, horizon:0xf6a47a, fog:0x806e92, density:.0082, light:0xffbb83, fill:0xaebdea, rim:0xff9858,
+    grassDark:0x283842, grassLight:0xe0a45e },
   1: { gold:0xb1b969, green:0x628f67, dry:0xc9a963, rock:0x9c917d, sand:0xd4b58b,
     sky:0x588bb8, horizon:0xe7d6b1, fog:0xbac8c4, density:.0030, light:0xffe0ad, fill:0xb4d9ed, rim:0xffcb8f, grassDark:0x597a45, grassLight:0xb6be6c },
   2: { gold:0x8eaf83, green:0x547f70, dry:0xb5b87c, rock:0xa0a9a0, sand:0xcbc0a5,

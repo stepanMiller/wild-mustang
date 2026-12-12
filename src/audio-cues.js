@@ -1,5 +1,7 @@
 /** Original short Russian guidance; recorded counterparts are local. */
+import { STORY_VOICE_TEXT } from './story/voices.js';
 export const AUDIO_CUE_TEXT = {
+  ...STORY_VOICE_TEXT,
   "tutorial-move": "Двигай круг слева. Ветер пойдёт.",
   "tutorial-look": "Проведи пальцем справа. Посмотри вокруг.",
   "tutorial-gallop": "Держи галоп и двигай круг слева.",

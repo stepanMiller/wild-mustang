@@ -1,5 +1,7 @@
 import { validateRescueSave } from './adventures/rescue-state.js';
 
+import { validateValleySave } from './adventures/valley-state.js';
+
 export const SAVE_KEY = 'veter-save';
 export const SAVE_VERSION = 3;
 const phases = new Set(['tutorial', 'meet', 'quests', 'epilogue']);
@@ -44,9 +46,15 @@ export function decodeSave(raw) {
       ? validateRescueSave(data.adventures?.herdRescue) : null;
     if (rescue) rescue.playTime = finite(data.adventures.herdRescue.playTime)
       ? Math.max(0, data.adventures.herdRescue.playTime) : 0;
+    // v3 adventures are independent, optional records. A new player can play
+    // the musical story before creating a checkpoint in the main journey.
+    const valley = validateValleySave(data.adventures?.valleySong);
+    if (valley) valley.playTime = finite(data.adventures.valleySong.playTime)
+      ? Math.max(0, data.adventures.valleySong.playTime) : 0;
+    const activeAdventure = data.activeAdventure === 'valley-song' && valley ? 'valley-song'
+      : data.activeAdventure === 'herd-rescue' && rescue ? 'herd-rescue' : null;
     return { version: SAVE_VERSION, checkpoint, completedChapters: completed,
-      activeAdventure: data.activeAdventure === 'herd-rescue' && rescue ? 'herd-rescue' : null,
-      adventures: { herdRescue: rescue },
+      activeAdventure, adventures: { herdRescue: rescue, valleySong: valley },
       settings: data.settings && typeof data.settings === 'object' ? data.settings : {} };
   } catch { return null; }
 }
