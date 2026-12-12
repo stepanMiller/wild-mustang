@@ -134,7 +134,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:32px;heigh
 .toggle i{position:absolute;top:3px;left:3px;width:28px;height:28px;border-radius:50%;
   background:var(--cream);transition:transform .2s;}
 .toggle.on{background:var(--prairie);}
-.toggle.on i{transform:translateX(36px);}
+.toggle.on i{transform:translate(36px,-50%);}
 .seg{display:flex;gap:8px;}
 .seg button{padding:9px 16px;font-size:15px;border-radius:14px;border:1.5px solid rgba(251,240,217,.3);
   background:transparent;color:var(--cream);font-family:'Rubik',sans-serif;}
@@ -330,11 +330,11 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:32px;heigh
       <div class="row"><label>Громкость музыки</label><input type="range" id="volMusic" min="0" max="100" value="55"></div>
       <div class="row"><label>Громкость звуков</label><input type="range" id="volSfx" min="0" max="100" value="75"></div>
       <div class="row"><label>Чувствительность камеры</label><input type="range" id="camSens" min="20" max="200" value="100"></div>
-      <div class="row"><label>Подсказки</label><div class="toggle on pe" id="tgHints"><i></i></div></div>
-      <div class="row"><label>Озвучка игры</label><div class="toggle on pe" id="tgVoice"><i></i></div></div>
-      <div class="row"><label>Подсказки вслух</label><div class="toggle on pe" id="tgGuide"><i></i></div></div>
-      <div class="row"><label>Субтитры</label><div class="toggle on pe" id="tgSubs"><i></i></div></div>
-      <div class="row"><label>Упрощённое управление</label><div class="toggle pe" id="tgEasy"><i></i></div></div>
+      <div class="row"><label for="tgHints">Подсказки</label><button type="button" class="toggle on pe" id="tgHints"><i></i></button></div>
+      <div class="row"><label for="tgVoice">Озвучка игры</label><button type="button" class="toggle on pe" id="tgVoice"><i></i></button></div>
+      <div class="row"><label for="tgGuide">Подсказки вслух</label><button type="button" class="toggle on pe" id="tgGuide"><i></i></button></div>
+      <div class="row"><label for="tgSubs">Субтитры</label><button type="button" class="toggle on pe" id="tgSubs"><i></i></button></div>
+      <div class="row"><label for="tgEasy">Упрощённое управление</label><button type="button" class="toggle pe" id="tgEasy"><i></i></button></div>
       <div class="row"><label>Качество графики</label>
         <div class="seg">
           <button class="pe" data-q="0">Низкое</button>
@@ -353,8 +353,10 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:32px;heigh
         <p id="voiceSample" aria-live="polite"></p>
       </section>
       <p class="voice-credit">Голоса синтезированы с помощью ИИ · TeraTTSv2 от TeraSpace</p>
-      <a class="btn wide pe" href="./assets/licenses/audio-credits.html" target="_blank" rel="noopener">Авторы звука</a>
-      <button class="btn wide primary pe" id="btnCloseSettings">Готово</button>
+      <div class="settings-actions">
+        <a class="btn wide pe" href="./assets/licenses/audio-credits.html" target="_blank" rel="noopener">Авторы звука</a>
+        <button class="btn wide primary pe" id="btnCloseSettings">Готово</button>
+      </div>
     </div>
   </div>
 

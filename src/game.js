@@ -1045,8 +1045,10 @@ $('#btnRescueFinish').onclick=continueRescue;
 $('#btnRescueAgain').onclick=()=>startRescue(false);
 $('#btnRescueMenu').onclick=()=>toMenu();
 $('#btnRescueRoam').onclick=()=>{screen('#rescueFinish',false);$('#hud').classList.add('on');pauseGame(false);updateTracker();};
-$('#btnSettings1').onclick = ()=>screen('#settings',true);
-$('#btnSettings2').onclick = ()=>screen('#settings',true);
+$('#btnSettings1').onclick = $('#btnSettings2').onclick = ()=>{
+  screen('#settings',true);
+  $('#settings .panel').scrollTop=0;
+};
 // Auditions use a single short local clip, without starting the gameplay
 // mixer or changing the saved voice and music preferences.
 let audition=null;
@@ -1105,9 +1107,14 @@ $('#btnFinMenu').onclick = ()=>{ screen('#finish',false); toMenu(); };
 $('#volMusic').oninput=e=>{S.music=e.target.value/100;A.setSettings(S);};
 $('#volSfx').oninput=e=>{S.sfx=e.target.value/100;A.setSettings(S);};
 $('#camSens').oninput = e=>{ S.camSens=e.target.value/100; };
+function updateToggle(id,enabled){
+  $(id).classList.toggle('on',enabled);
+  $(id).setAttribute('aria-pressed',String(enabled));
+}
 function tg(id,key,after){
-  $(id).addEventListener('pointerdown',e=>{ e.stopPropagation();
-    S[key]=!S[key]; $(id).classList.toggle('on',S[key]); after&&after(); });
+  updateToggle(id,S[key]);
+  $(id).addEventListener('click',()=>{
+    S[key]=!S[key]; updateToggle(id,S[key]); after&&after(); });
 }
 tg('#tgHints','hints',()=>{ if(!S.hints) $('#hint').classList.remove('on'); });
 tg('#tgSubs','subs',()=>{if(!S.subs)$('#dialog').classList.remove('on');});
@@ -1163,7 +1170,7 @@ function loadSave(){
     S[key]=clamp(saved.settings[key],key==='camSens'?0.2:0,key==='quality'?2:key==='camSens'?2:1);
   for(const key of ['hints','subs','voice','autoGuide','easy']) if(typeof saved.settings[key]==='boolean') S[key]=saved.settings[key];
   $('#volMusic').value=S.music*100; $('#volSfx').value=S.sfx*100; $('#camSens').value=S.camSens*100;
-  for(const [id,key] of [['#tgHints','hints'],['#tgSubs','subs'],['#tgVoice','voice'],['#tgGuide','autoGuide'],['#tgEasy','easy']]) $(id).classList.toggle('on',S[key]);
+  for(const [id,key] of [['#tgHints','hints'],['#tgSubs','subs'],['#tgVoice','voice'],['#tgGuide','autoGuide'],['#tgEasy','easy']]) updateToggle(id,S[key]);
   document.querySelectorAll('[data-q]').forEach(b=>b.classList.toggle('sel',+b.dataset.q===S.quality));
   $('#btnContinue').disabled=!G.hasSave; applyQuality();
 }
@@ -2031,7 +2038,10 @@ renderChapters();
 updateTracker();
 if(location.hash==='#voices'){
   screen('#settings',true);
-  requestAnimationFrame(()=>$('#voiceCast').scrollIntoView({block:'center'}));
+  requestAnimationFrame(()=>{
+    const panel=$('#settings .panel');
+    panel.scrollTop=panel.scrollHeight;
+  });
 }
 animate();
 })();

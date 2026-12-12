@@ -163,6 +163,8 @@ test('Voice previews work from the direct link and automatic tips are optional',
   await expect(page.locator('#settings')).toHaveClass(/on/);
   const samples=page.locator('[data-voice]');
   await expect(samples).toHaveCount(4);
+  await expect(samples.first()).toBeInViewport({ratio:.95});
+  await expect(page.locator('#btnCloseSettings')).toBeInViewport({ratio:.95});
   const played=page.waitForResponse(r=>r.ok() && r.url().endsWith('/voice/trails-tracks.mp3'));
   await samples.first().click();
   await played;
@@ -171,6 +173,7 @@ test('Voice previews work from the direct link and automatic tips are optional',
   await expect(samples.first()).toHaveAttribute('aria-pressed','false');
   await expect(page.locator('#voiceSample')).toContainText('Алекс');
   await page.locator('#tgGuide').click();
+  await expect(page.locator('#tgGuide')).toHaveAttribute('aria-pressed','false');
   await closeSettings(page);
   await expect(page.locator('[data-voice][aria-pressed=true]')).toHaveCount(0);
   await reloadToMenu(page);

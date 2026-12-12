@@ -5,7 +5,7 @@
   "chapters": 3,
   "manualIPadSafari": "pending",
   "sourceSha256": {
-    "index.html": "bebef7ae28fc9a4a32baa01af3548a876ffdbdfc35320a3b433058504a3b446a",
+    "index.html": "8fdcf3002b66acce1d3dc5b98469508c31c0f0a8342ac3a437b7cb07cf05cb51",
     "public/assets/audio/audio-manifest.json": "7228e1347e1990c4f0aa4ff70770a0cad97e027cf1e547826b66ca0f1b2bb071",
     "public/assets/licenses/audio-credits.html": "13f5ad85c267f79bd8c117abb27264879c40bb8ccdad1a21e4478fd866e8529e",
     "public/assets/valley-sky.webp": "e5e066c23d7e6b2f10528c0d92ea0b86ae354abcfc6fe908f2c27aca0df00eb4",
@@ -34,7 +34,7 @@
     "src/characters/horse-surface.js": "6362ce8689cd3d223cf1561060e5aa98302ebc14388d3e59e9cf07708782034c",
     "src/contact-shadows.js": "e4d95015b0e2f65d322ba3a7ffedef785a36db97fcedc0e32e2e5e52ff935131",
     "src/creek.js": "44e91c896e601167c7051527701732061a8b433161cd4d2cccdd2c433bede922",
-    "src/game.js": "ec9d1e76e9c1466d121ed7ac4e182dcdba046fbbe0d55bc84e679f57b43ce642",
+    "src/game.js": "54e7c518a03316ee25cc5e86de33a2e82396323c3a0ce284f5994ba92ce27719",
     "src/navigation.js": "775c7d6c405fa219afbfa02ddf64fab83eb910077f7f260d9dea14c3646685a3",
     "src/persistence.js": "e5220e5b6c0243978f33e4e8efc2c4e94c785e427cb55274c481ae399ad0cbde",
     "src/prairie-plants.js": "00da6ec7f8fd26b7f845317fd26b4f582e85eb8ec80ba985bd4d2deea1bbfae1",
@@ -50,7 +50,7 @@
     "src/ui-icons.js": "c327c7798767d04e01a8e006f6c6ae5de2b00b4e5e0b4f09cc9bf86efdd14139",
     "src/valley-landscape.js": "e023b6f6f86a7afe4d38794a7d424e390e8c518467867586fbfb11984078102a",
     "src/valley-score.js": "eee2536cbbc8c9421b03403a6bc069087a8582ff19bb35a211d8e67f138eb48f",
-    "src/valley.css": "730e9966210f72c04495495ca8ac93883fb8f9df13ee40651a1bfbb542afbd13"
+    "src/valley.css": "14271d239a4f1cfeb3b1a30f5c5ca9761469093e4f826d6b05e5417a6bdeb3b7"
   },
   "toolchain": {
     "three": "0.128.0",
