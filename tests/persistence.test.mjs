@@ -107,3 +107,19 @@ test('Neither optional adventure can overwrite the other or the completed journe
   assert.deepEqual(recovered.adventures.herdRescue,saved.adventures.herdRescue);
   assert.deepEqual(recovered.checkpoint,saved.checkpoint);
 });
+
+import { createTrailsSave } from '../src/adventures/trails-state.js';
+test('Night ride survives a save round-trip. Invalid progress cannot erase the other three stories',()=>{
+  const data={version:3,activeAdventure:'star-trails',checkpoint:epilogue,completedChapters:[1,2,3],
+    adventures:{valleySong:createValleySave(),herdRescue:createRescueSave(),starTrails:createTrailsSave()}};
+  const saved=decodeSave(JSON.stringify(data));
+  assert.equal(saved.activeAdventure,'star-trails');
+  assert.deepEqual(saved.adventures.starTrails,data.adventures.starTrails);
+  data.adventures.starTrails.charge=1;
+  const recovered=decodeSave(data);
+  assert.equal(recovered.activeAdventure,null);
+  assert.equal(recovered.adventures.starTrails,null);
+  assert.deepEqual(recovered.adventures.herdRescue,saved.adventures.herdRescue);
+  assert.deepEqual(recovered.adventures.valleySong,saved.adventures.valleySong);
+  assert.deepEqual(recovered.checkpoint,saved.checkpoint);
+});

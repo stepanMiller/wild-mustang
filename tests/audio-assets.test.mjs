@@ -13,7 +13,7 @@ const manifest=JSON.parse(await readFile(new URL('../public/assets/audio/audio-m
 test('Every spoken objective has a local licensed recording; shipped bytes match the provenance register', async()=>{
   const assets=new Map(manifest.assets.map(asset=>[asset.path,asset]));
   const paths=[...Object.values(AUDIO_ASSETS.voice),...Object.values(AUDIO_ASSETS.effects),...Object.values(AUDIO_ASSETS.streams),...Object.values(SCORE_ASSETS)];
-  assert.equal(new Set(paths).size,108);
+  assert.equal(new Set(paths).size,122);
   assert.equal(assets.size,paths.length);
   assert.equal(manifest.totalBytes,manifest.assets.reduce((n,a)=>n+a.bytes,0));
   for(const path of paths){
@@ -30,5 +30,5 @@ test('Every spoken objective has a local licensed recording; shipped bytes match
     assert.ok(AUDIO_ASSETS.voice[quest.id],`Missing spoken goal ${quest.id}`);
     assert.ok(AUDIO_CUE_TEXT[quest.id]?.length>5);
   }
-  assert.equal(Object.keys(AUDIO_CUE_TEXT).length,85);
+  assert.equal(Object.keys(AUDIO_CUE_TEXT).length,98);
 });

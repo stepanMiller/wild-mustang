@@ -1,5 +1,6 @@
 import { validateRescueSave } from './adventures/rescue-state.js';
 
+import { validateTrailsSave } from './adventures/trails-state.js';
 import { validateValleySave } from './adventures/valley-state.js';
 
 export const SAVE_KEY = 'veter-save';
@@ -51,10 +52,12 @@ export function decodeSave(raw) {
     const valley = validateValleySave(data.adventures?.valleySong);
     if (valley) valley.playTime = finite(data.adventures.valleySong.playTime)
       ? Math.max(0, data.adventures.valleySong.playTime) : 0;
-    const activeAdventure = data.activeAdventure === 'valley-song' && valley ? 'valley-song'
+    const trails = validateTrailsSave(data.adventures?.starTrails);
+    const activeAdventure = data.activeAdventure === 'star-trails' && trails ? 'star-trails'
+      : data.activeAdventure === 'valley-song' && valley ? 'valley-song'
       : data.activeAdventure === 'herd-rescue' && rescue ? 'herd-rescue' : null;
     return { version: SAVE_VERSION, checkpoint, completedChapters: completed,
-      activeAdventure, adventures: { herdRescue: rescue, valleySong: valley },
+      activeAdventure, adventures: { herdRescue: rescue, valleySong: valley, starTrails: trails },
       settings: data.settings && typeof data.settings === 'object' ? data.settings : {} };
   } catch { return null; }
 }

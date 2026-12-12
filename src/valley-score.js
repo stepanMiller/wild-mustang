@@ -1,10 +1,13 @@
 /** Original local score and Foley. Source and credits in docs/VALLEY_SCORE.md.
  * Web Audio buffers share the already unlocked context, even on iOS. */
 export const SCORE_ASSETS = Object.freeze(Object.fromEntries([
-  'trail', 'ride', 'evening', 'bell', 'echo', 'foal', 'herd', 'finale', 'lasso', 'gate', 'rescue-win'
+  'trail', 'ride', 'starlight', 'evening', 'bell', 'echo', 'foal', 'herd', 'finale', 'lasso', 'gate', 'rescue-win'
 ].map(id => [id, `assets/audio/score/${id}.mp3`])));
 
 const phrases = {
+  starlight: { theme: 'starlight', level: .80, effects: ['foal', 'bell', 'echo'] },
+  lanterns: { theme: 'starlight', level: .48, effects: ['bell', 'foal', 'echo'] },
+  starlitHome: { theme: 'starlight', level: .90, effects: ['herd','foal'] },
   echo:     { theme: 'trail', level: .87, effects: ['foal'] },
   trust:    { theme: 'trail', level: .67, effects: ['foal', 'echo'] },
   bells:    { theme: 'ride', level: .8, effects: ['foal', 'bell', 'echo'] },
@@ -14,7 +17,7 @@ const phrases = {
   rescue:   { effects: ['lasso', 'gate'] }
 };
 const gains = { call: .7, foal: .54, herd: .53, bell: .58, echo: .56, lasso: .58, gate: .57, finale: 1, 'rescue-win': 1 };
-const isMusic = id => ['trail', 'ride', 'finale', 'rescue-win'].includes(id);
+const isMusic = id => ['trail', 'ride', 'starlight', 'finale', 'rescue-win'].includes(id);
 const notes = [1, 2 ** (5 / 12), 2 ** (2 / 12)]; // A4 D5 B4
 const bound = (x, low, high) => Number.isFinite(x) ? Math.min(high, Math.max(low, x)) : 0;
 
@@ -93,6 +96,12 @@ export function createValleyScore({ fetchBytes, decode, loadEffect, audible, lev
     try {
       source.buffer = buffer;
       source.loop = loop;
+      // Some WebKit MP3 decoders expose encoder priming and trailing
+      // padding. Repeat exactly 32 bars, with no silent seam or phase drift.
+      if (loop && id === 'starlight' && Math.abs(buffer.duration - 51.264) < .001) {
+        source.loopStart = 1105 / 32000;
+        source.loopEnd = source.loopStart + 51.2;
+      }
       source.playbackRate.value = rate;
       source.connect(gain);
       let tail = gain;
@@ -113,7 +122,7 @@ export function createValleyScore({ fetchBytes, decode, loadEffect, audible, lev
       source.onended = () => disconnect(track);
       const offset = loop ? offsets.get(id) || 0 : 0;
       track.startTime = ctx.currentTime - offset;
-      source.start(0, offset);
+      source.start(0, offset + (source.loopStart || 0));
       active.add(track);
       if (loop) loops.set(id, track);
       return true;
@@ -148,7 +157,7 @@ export function createValleyScore({ fetchBytes, decode, loadEffect, audible, lev
     if (wantedAmbience) ids.add('evening');
     if (phrase && levels.sfx > 0) for (const id of phrase.effects) ids.add(id);
     if (levels.music > 0 && scene === 'rescue') ids.add('rescue-win');
-    if (levels.music > 0 && (scene === 'reunion' || scene === 'complete')) ids.add('finale');
+    if (levels.music > 0 && (scene === 'reunion' || scene === 'starlitHome' || scene === 'complete')) ids.add('finale');
     retain(ids);
     if (!audible()) return;
     for (const id of ids) {
@@ -161,7 +170,8 @@ export function createValleyScore({ fetchBytes, decode, loadEffect, audible, lev
     ++generation;
     for (const track of active) {
       if (loops.get(track.id) === track) {
-        offsets.set(track.id, (ctx.currentTime - track.startTime) % track.source.buffer.duration);
+        const cycle = track.source.loopEnd - track.source.loopStart || track.source.buffer.duration;
+        offsets.set(track.id, (ctx.currentTime - track.startTime) % cycle);
       }
       stop(track);
     }

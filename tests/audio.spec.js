@@ -58,7 +58,7 @@ test('Local Russian guidance unlocks, ducks background, repeats, and survives pa
     return spoken.cueStarts > beforeRepeat && spoken.musicDucked;
   }).toBe(true);
   expect(spoken.cue).toBe('tutorial-move');
-  await expect(page.locator('#voiceCaption')).toHaveText('Двигай круг слева. Ветер пойдёт.');
+  await expect(page.locator('#voiceCaption')).toHaveText('Потяни круг слева, и Ветер пойдёт.');
   await expect(page.locator('#voiceCaption')).toBeVisible();
   await expect(page.locator('#dlgText')).toContainText('Гроза стихла');
   expect(spoken.cueDuration, 'Decoded recorded cue lasts several seconds').toBeGreaterThan(2);
@@ -155,4 +155,30 @@ test('Unavailable local audio stays silent while movement, save, and Continue re
   await expect.poll(async () => (await state(page)).phase).toBe('meet');
   expect((await state(page)).position.x).toBeCloseTo(checkpoint.x, 2);
   expect((await state(page)).position.z).toBeCloseTo(checkpoint.z, 2);
+});
+
+test('Voice previews work from the direct link and automatic tips are optional', async ({page})=>{
+  await page.goto('?qa=1#voices');
+  await expect(page.locator('#loading')).toHaveCount(0,{timeout:20_000});
+  await expect(page.locator('#settings')).toHaveClass(/on/);
+  const samples=page.locator('[data-voice]');
+  await expect(samples).toHaveCount(4);
+  const played=page.waitForResponse(r=>r.ok() && r.url().endsWith('/voice/trails-tracks.mp3'));
+  await samples.first().click();
+  await played;
+  await expect(page.locator('#voiceSample')).toContainText('следы светятся');
+  await samples.nth(1).click();
+  await expect(samples.first()).toHaveAttribute('aria-pressed','false');
+  await expect(page.locator('#voiceSample')).toContainText('Алекс');
+  await page.locator('#tgGuide').click();
+  await closeSettings(page);
+  await expect(page.locator('[data-voice][aria-pressed=true]')).toHaveCount(0);
+  await reloadToMenu(page);
+  await expect(page.locator('#settings')).not.toHaveClass(/on/);
+  await startChapterOne(page);
+  expect((await state(page)).settings).toMatchObject({voice:true,autoGuide:false});
+  await expect.poll(async ()=>(await audioState(page)).cueStarts).toBeGreaterThan(0);
+  await expect.poll(async ()=>(await audioState(page)).cue).toBeNull();
+  await page.locator('#btnListen').click();
+  await expect.poll(async ()=>(await audioState(page)).cueStarts).toBeGreaterThan(1);
 });

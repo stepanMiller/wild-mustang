@@ -205,7 +205,7 @@ export function createAdventureAudio({
 
   async function fetchBytes(path, id, signal) {
     try {
-      const response = await fetchAudio(url(path), { credentials: 'same-origin', ...(signal ? { signal } : {}) });
+      const response = await fetchAudio(url(path), { credentials: 'same-origin', ...(signal ? { signal, cache: 'no-cache' } : {}) });
       if (!response.ok) return unavailable(id);
       return await response.arrayBuffer();
     } catch { return signal?.aborted ? null : unavailable(id); }
