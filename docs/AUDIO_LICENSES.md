@@ -1,5 +1,7 @@
 # Local audio — verified source and licence register
 
+> Архив предыдущей версии. Все записи речи обновлены. См. [актуальные данные и права](TRAILS_VOICES.md).
+
 Stage C static files. Cost $0. Only the audio listed below ships; engine and models remain offline authoring tools.
 
 ## Russian cue recordings

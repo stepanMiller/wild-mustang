@@ -71,7 +71,7 @@ export function createValleySong({ THREE, scene, hAt, normalAt, makeHorse, hero,
   function speak(id) {
     if (!id) return;
     if (quiet > 0) { pendingLine = id; return; }
-    quiet = 2.9;
+    quiet = 3.65;
     pendingLine = null;
     emit('dialog', { id, ...VALLEY_LINES[id] });
   }

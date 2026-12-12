@@ -47,7 +47,7 @@ export function createPrairieSky(THREE, random) {
     uniforms: {
       zenith: { value: new THREE.Color() }, horizon: { value: new THREE.Color() },
       sunDir: { value: new THREE.Vector3() }, clouds: { value: cloudPainting(THREE, random) },
-      drift: { value: 0 }, dusk: { value: 0 }, paintedSky: { value: null },
+      drift: { value: 0 }, night: { value: 0 }, dusk: { value: 0 }, paintedSky: { value: null },
     },
     vertexShader: `
       varying vec3 direction;
@@ -62,7 +62,7 @@ export function createPrairieSky(THREE, random) {
       varying vec3 direction;
       varying vec2 skyUv;
       uniform vec3 zenith, horizon, sunDir;
-      uniform float drift, dusk;
+      uniform float drift, dusk, night;
       uniform sampler2D clouds, paintedSky;
       void main() {
         vec3 ray = normalize(direction);
@@ -90,6 +90,33 @@ export function createPrairieSky(THREE, random) {
           }
           vec3 painted = pow(mountains,vec3(2.2));
           sky = mix(sky,painted,dusk);
+        }
+        if (night > .5) {
+          // Keep the ridges of the evening painting. A cooler sky, moon and
+          // fine specks of light stay fixed in world space during a turn.
+          float high = smoothstep(.015,.39,ray.y);
+          vec3 tint = mix(vec3(.41,.44,.72),vec3(.09,.19,.46),high);
+          sky = sky * tint + vec3(.009,.015,.046) * (.5+high);
+          if(ray.y>.055) {
+            vec2 tile = vec2(atan(ray.x,ray.z)*.15915494,asin(ray.y)*.15915494) * 225.;
+            vec2 cell = floor(tile);
+            vec3 hash = fract(cell.xyx * vec3(.1031,.1030,.0973));
+            hash += dot(hash,hash.yzx + 33.33);
+            vec3 star = fract((hash.xxy + hash.yzz)*hash.zyx);
+            float d = length(fract(tile)-.15-.70*star.xy);
+            float blink = .74+.26*sin(drift*18000.+star.y*49.);
+            float sparkle = 1.-smoothstep(.007,.062+star.x*.036,d);
+            sky += vec3(.78,.89,1.)*blink*smoothstep(.15,.32,ray.y)*step(.91,star.z)*(sparkle+.105*exp(-d*10.));
+            float moon = length(ray-normalize(vec3(.2,.272,1.)));
+            sky += vec3(.49,.65,1.)*(.25*exp(-moon*10.)+.27*exp(-moon*39.));
+            if(moon < .039) {
+              vec2 lunar = (ray.xy-normalize(vec3(.2,.272,1.)).xy)/.038;
+              float relief = .5+.5*sin(lunar.x*9.+sin(lunar.y*11.))*sin(lunar.y*8.-lunar.x*4.);
+              float glow = .88+.10*relief-.16*lunar.x+.07*lunar.y;
+              vec3 pearl = vec3(1.,.938,.793)*glow + vec3(.09,.07,.065);
+              sky = mix(sky,pearl,1.-smoothstep(.037,.039,moon));
+            }
+          }
         }
         gl_FragColor = vec4(sky, 1.);
         if (dusk < .5) {

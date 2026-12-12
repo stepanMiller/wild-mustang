@@ -101,3 +101,17 @@ test('an aborted load can neither fill a reset cache nor play in a different adv
   assert.equal(audio.status().score.cacheBytes, 0);
   assert.deepEqual(audio.status().unavailable, []);
 });
+
+test('The night ride keeps one loop up to the star and releases it after the reunion', async () => {
+  const { audio, requested } = setup();
+  audio.setScore('starlight');
+  await audio.unlock(); await settle();
+  assert.equal(audio.status().score.music, 'starlight');
+  audio.setScore('lanterns'); await settle();
+  audio.setScore('starlitHome'); await settle();
+  assert.equal(requested.filter(path=>path==='starlight.mp3').length,1);
+  assert.equal(await audio.playAccent('finale'), true);
+  assert.equal(audio.status().score.music, null);
+  audio.reset();
+  assert.equal(audio.status().score.cacheBytes,0);
+});

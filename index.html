@@ -134,7 +134,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:32px;heigh
 .toggle i{position:absolute;top:3px;left:3px;width:28px;height:28px;border-radius:50%;
   background:var(--cream);transition:transform .2s;}
 .toggle.on{background:var(--prairie);}
-.toggle.on i{transform:translateX(36px);}
+.toggle.on i{transform:translate(36px,-50%);}
 .seg{display:flex;gap:8px;}
 .seg button{padding:9px 16px;font-size:15px;border-radius:14px;border:1.5px solid rgba(251,240,217,.3);
   background:transparent;color:var(--cream);font-family:'Rubik',sans-serif;}
@@ -295,9 +295,10 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:32px;heigh
     <div id="startInner">
       <div id="chapterLine"><svg viewBox="0 0 70 25" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 22h65M5 21l16-14 6 6L38 2l22 20M15 12l6 2 3-3m6-1 9 3 3-5 6 3M56 4v9m-4-4h8"/></svg>Дикий мустанг</div>
       <h1 id="title">Ветер<em>прерий</em></h1>
-      <p id="tagline">За холмами слышен тихий зов.<br>Поможешь малышу найти маму?</p>
+      <p id="tagline">В траве зажглись следы копыт.<br>Куда они ведут?</p>
       <div id="startBtns">
-        <button class="btn primary pe" id="btnValleyStart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 17V5l13-3v12M8 9l13-3"/><ellipse cx="5" cy="18" rx="3.4" ry="2.7"/><ellipse cx="17.7" cy="15" rx="3.4" ry="2.7"/></svg><span>Песня долины</span></button>
+        <button class="btn primary pe" id="btnTrailsStart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c1 7 3 9 10 10-7 1-9 3-10 10-1-7-3-9-10-10 7-1 9-3 10-10ZM4 3v4M2 5h4M20 17v4M18 19h4"/></svg><span>Звёздная тропа</span></button>
+        <button class="btn pe" id="btnValleyStart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 17V5l13-3v12M8 9l13-3"/><ellipse cx="5" cy="18" rx="3.4" ry="2.7"/><ellipse cx="17.7" cy="15" rx="3.4" ry="2.7"/></svg><span>Песня долины</span></button>
         <button class="btn pe" id="btnContinue" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l13 8-13 8Z"/></svg><span>Продолжить</span></button>
         <button class="btn pe" id="btnPlay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 19 9 6l4 7 3-5 6 11ZM6 12l3 1 2-2M16 3h1"/></svg><span>Дорога домой</span></button>
         <button class="btn pe" id="btnRescueStart" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v13a6 6 0 0 0 12 0V3h4v13a10 10 0 0 1-20 0V3ZM2 8h4m12 0h4" transform="scale(.89) translate(1 -1)"/></svg>Спасти табун</button>
@@ -329,10 +330,11 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:32px;heigh
       <div class="row"><label>Громкость музыки</label><input type="range" id="volMusic" min="0" max="100" value="55"></div>
       <div class="row"><label>Громкость звуков</label><input type="range" id="volSfx" min="0" max="100" value="75"></div>
       <div class="row"><label>Чувствительность камеры</label><input type="range" id="camSens" min="20" max="200" value="100"></div>
-      <div class="row"><label>Подсказки</label><div class="toggle on pe" id="tgHints"><i></i></div></div>
-      <div class="row"><label>Голосовые подсказки</label><div class="toggle on pe" id="tgVoice"><i></i></div></div>
-      <div class="row"><label>Субтитры</label><div class="toggle on pe" id="tgSubs"><i></i></div></div>
-      <div class="row"><label>Упрощённое управление</label><div class="toggle pe" id="tgEasy"><i></i></div></div>
+      <div class="row"><label for="tgHints">Подсказки</label><button type="button" class="toggle on pe" id="tgHints"><i></i></button></div>
+      <div class="row"><label for="tgVoice">Озвучка игры</label><button type="button" class="toggle on pe" id="tgVoice"><i></i></button></div>
+      <div class="row"><label for="tgGuide">Подсказки вслух</label><button type="button" class="toggle on pe" id="tgGuide"><i></i></button></div>
+      <div class="row"><label for="tgSubs">Субтитры</label><button type="button" class="toggle on pe" id="tgSubs"><i></i></button></div>
+      <div class="row"><label for="tgEasy">Упрощённое управление</label><button type="button" class="toggle pe" id="tgEasy"><i></i></button></div>
       <div class="row"><label>Качество графики</label>
         <div class="seg">
           <button class="pe" data-q="0">Низкое</button>
@@ -340,8 +342,21 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:32px;heigh
           <button class="pe" data-q="2">Высокое</button>
         </div>
       </div>
-      <a class="btn wide pe" href="./assets/licenses/audio-credits.html" target="_blank" rel="noopener">Авторы звука</a>
-      <button class="btn wide primary pe" id="btnCloseSettings">Готово</button>
+      <section id="voiceCast" aria-label="Голоса игры">
+        <h3>Послушать голоса</h3>
+        <div class="cast-list">
+          <button type="button" class="btn pe" data-voice="trails-tracks" aria-pressed="false">Ветер</button>
+          <button type="button" class="btn pe" data-voice="story-apple" aria-pressed="false">Алекс</button>
+          <button type="button" class="btn pe" data-voice="story-cine-1-2" aria-pressed="false">Рассказчица</button>
+          <button type="button" class="btn pe" data-voice="tutorial-move" aria-pressed="false">Подсказки</button>
+        </div>
+        <p id="voiceSample" aria-live="polite"></p>
+      </section>
+      <p class="voice-credit">Голоса синтезированы с помощью ИИ · TeraTTSv2 от TeraSpace</p>
+      <div class="settings-actions">
+        <a class="btn wide pe" href="./assets/licenses/audio-credits.html" target="_blank" rel="noopener">Авторы звука</a>
+        <button class="btn wide primary pe" id="btnCloseSettings">Готово</button>
+      </div>
     </div>
   </div>
 
@@ -380,6 +395,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:32px;heigh
 <button class="quest btn pe" data-chapter="2" disabled><div class="mk">2</div><div class="tx"><b>Брод у белых камней</b><span></span></div></button>
 <button class="quest btn pe" data-chapter="3" disabled><div class="mk">3</div><div class="tx"><b>Дорога к дальним горам</b><span></span></div></button>
       <p class="adventure-label">Приключения</p>
+      <button class="quest btn pe" id="btnTrails"><div class="mk">✧</div><div class="tx"><b>Звёздная тропа</b><span>Пять заданий под звёздами.</span></div></button>
       <button class="quest btn pe" id="btnValley"><div class="mk">♫</div><div class="tx"><b>Песня долины</b><span>Найди малыша и сыграй с ним песню.</span></div></button>
       <button class="quest btn pe" id="btnRescue" disabled><div class="mk">✦</div><div class="tx"><b>Спасти табун</b><span>Откроется после третьей главы.</span></div></button>
       <button class="btn wide primary pe" id="btnCloseChapters">Назад</button>
@@ -424,11 +440,25 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:32px;heigh
     <div class="panel">
       <p class="adventure-label">Песня долины</p>
       <h2>Мама услышала!</h2>
-      <div class="sub">Вы с малышом спели вместе, и табун нашёл дорогу. Позови их ещё раз, когда захочешь услышать знакомую песню.</div>
-      <button class="btn wide primary pe" id="btnValleyRoam">Гулять с табуном</button>
+      <div class="sub">В траве светятся следы. Малыш так и рвётся узнать, чьи они!</div>
+      <button class="btn wide primary pe" id="btnValleyTrails">Дальше · Звёздная тропа</button>
+      <button class="btn wide pe" id="btnValleyRoam">Гулять с табуном</button>
       <div class="finish-secondary">
         <button class="btn pe" id="btnValleyAgain">Ещё раз</button>
         <button class="btn pe" id="btnValleyMenu">В меню</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="screen" id="trailsFinish">
+    <div class="panel">
+      <p class="adventure-label">Звёздная тропа · 5 из 5</p>
+      <h2>Звезда зажглась!</h2>
+      <div class="sub">Табун увидел ваш огонёк. Теперь малыш и сам знает дорогу домой.</div>
+      <button class="btn wide primary pe" id="btnTrailsRoam">Гулять под звёздами</button>
+      <div class="finish-secondary">
+        <button class="btn pe" id="btnTrailsAgain">Ещё раз</button>
+        <button class="btn pe" id="btnTrailsMenu">В меню</button>
       </div>
     </div>
   </div>

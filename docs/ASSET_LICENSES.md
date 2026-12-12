@@ -16,7 +16,9 @@ No imported third-party gameplay asset is approved by this document alone. Every
 | Skin, eyes, mouth, mane and tail | Project code in src/characters, based on the existing Quaternius rig | MIT for project code, original rig CC0 | 2026-12-12 | See CHARACTER_POLISH.md | Yes |
 | Evening meadow, skyline, arches and particles | Project procedural geometry, canvas artwork and shaders | Project MIT | 2026-12-12 | Generated from a fixed seed in the browser | Yes |
 | Musical score and effects | Project and GoodListener via VoxeLibre for foal and herd | MIT for new compositions and synthesis, CC BY 3.0 for both adapted calls | 2026-12-12 | [Credits and reproduction](VALLEY_SCORE.md) | Yes, source and attribution included |
-| Dialogue and cinematics | Original script, local Piper synthesis with dmitri and denis | CC BY 4.0 for the new recordings | 2026-12-12 | [Voice credits](VALLEY_VOICES.md), original 23 RHVoice instructions remain CC BY-SA 4.0 | Yes, source and attribution included |
+| Star Trails, particles and sky | Original geometry, shaders and effects in src/adventures/trails*.js and src/prairie-sky.js | Project MIT | 2026-12-12 | Night lighting over the existing evening artwork | Yes |
+| Starlight | Original composition and synthesis in tools/night-score.py | Project MIT | 2026-12-12 | [Score and loop](NIGHT_SCORE.md) | Yes |
+| All Russian speech, including game guidance | Original project script, AI speech synthesized offline via [TeraTTSv2 by TeraSpace](https://huggingface.co/TeraSpace/TeraTTSv2) | CC BY 4.0 within the project's rights to the recordings | 2026-12-12 | [Processing, attribution and model terms](TRAILS_VOICES.md) | 98 recordings only. No weights or recordings from the former TTS engines |
 
 ## Rules
 - Source a rigged quadruped with compatible animation clips; a still image alone is not a playable horse.
@@ -30,7 +32,9 @@ Machine-readable provenance and SHA256 checksums: `public/assets/licenses/charac
 
 <!-- Wild Mustang verified audio appendix -->
 
-## Local recorded audio and Russian cues, issue #14 Stage C
+## Historical recording credits, issue #14 Stage C
+
+The Stage C voice files and their later Piper counterparts have been replaced. See [current speech credits](TRAILS_VOICES.md). The following describes the historical build.
 
 The selected 35 local audio files have an individual source/licence/hash register in [AUDIO_LICENSES.md](AUDIO_LICENSES.md) and `public/assets/audio/audio-manifest.json`. Russian cue recordings use the specifically licensed RHVoice Aleksandr-HQ voice and are distributed as CC-BY-SA4.0 audio with full speaker/team attribution. Environmental sound/Foley retains its per-file CC0/BY3.0/BY4.0 rights and modification notices. Accessible local credits: `public/assets/licenses/audio-credits.html`; original voice-model licence snapshot is included. Engine/models are offline authoring tools and do not ship. Cost $0; human listening and physical iPad gates remain open.
 

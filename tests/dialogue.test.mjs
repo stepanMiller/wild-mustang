@@ -33,3 +33,20 @@ test('Unlock, consecutive cues and manual repeats only play the current instruct
   speech.clear();speech.objective('storm-hill');speech.clear();speech.unlock();
   assert.equal(heard.length,4);
 });
+
+test('Fast progress lets the speaker finish and retains only the relevant reply', async()=>{
+  const heard=[];
+  const audio={cue:null,async playCue(id){this.cue=id;heard.push(id);return true;}};
+  const speech=createSpeechDirector(audio);
+  speech.unlock();
+  speech.character('trails-bloom');await Promise.resolve();
+  speech.character('trails-last');
+  speech.character('trails-branch');
+  speech.tick(2);
+  assert.deepEqual(heard,['trails-bloom']);
+  audio.cue=null;speech.tick(.1);
+  assert.equal(heard.length,1);
+  speech.tick(.2);
+  assert.deepEqual(heard,['trails-bloom','trails-branch']);
+  speech.clear();
+});

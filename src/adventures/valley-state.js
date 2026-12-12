@@ -7,18 +7,18 @@ export const VALLEY_LAYOUT = Object.freeze({
 
 const veter = text => ({ who: 'Ветер', text });
 export const VALLEY_LINES = Object.freeze({
-  'valley-intro': veter('Кто там плачет? Позову его!'),
-  'valley-echo': veter('Вон он, у огоньков! Подойду тихонько.'),
-  'valley-trust': veter('Я рядом, малыш. Постоим вместе.'),
+  'valley-intro': veter('Эй! Ты где? Отзовись!'),
+  'valley-echo': veter('Вон он, в траве! Тише… Не спугни.'),
+  'valley-trust': veter('Тише, малыш. Я с тобой.'),
   'valley-bells': veter('Слышишь звон? Бежим под арку!'),
   'valley-wait': veter('Малыш отстал. Позову его!'),
   'valley-first': veter('А теперь вдвоём! К следующей арке!'),
   'valley-second': veter('Ещё один колокольчик, малыш!'),
-  'valley-home': veter('Вон поляна! Там нас услышат.'),
+  'valley-home': veter('Давай на поляну! Оттуда нас услышат.'),
   'valley-song': veter('Ты запевай, а я тебе отвечу!'),
   'valley-again': veter('Ещё разок!'),
   'valley-herd': veter('Слышишь? Это мама!'),
-  'valley-finale': veter('Ты её нашёл, малыш. Теперь вы вместе.'),
+  'valley-finale': veter('Беги к маме, малыш. Я подожду.'),
 });
 
 const at = ([x, z], heading) => ({ x, z, heading });

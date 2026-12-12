@@ -59,9 +59,11 @@ function prairieFloor(size, trail, rand, actors) {
   });
   detail.wrapS=detail.wrapT=T.RepeatWrapping;
   const ground = new T.MeshBasicMaterial({map,toneMapped:false});
+  const hooves={value:actors.map(a=>a.position)};
+  ground.userData.hooves=hooves;
   ground.onBeforeCompile = shader=>{
     shader.uniforms.stipple={value:detail};
-    shader.uniforms.hooves={value:actors.map(a=>a.position)};
+    shader.uniforms.hooves=hooves;
     shader.fragmentShader='uniform sampler2D stipple; uniform vec3 hooves[5];\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec2 ground = (vUv-.5)*vec2(${size.toFixed(1)},-${size.toFixed(1)});
@@ -220,5 +222,10 @@ export function makeValleyMeadow({parent,route,hAt,size,random,clock,actors}) {
   };
   const field=new T.Mesh(geo,leaves);
   field.name='Evening meadow';parent.add(field);
+  material.userData.setCast=(cast,night)=>{
+    material.userData.hooves.value=cast.map(a=>a.position);
+    material.color.setRGB(...(night?[.53,.65,.95]:[1,1,1]));
+    leaves.color.setRGB(...(night?[.55,.65,.92]:[1,1,1]));
+  };
   return material;
 }

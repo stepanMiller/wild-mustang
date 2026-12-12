@@ -131,7 +131,7 @@ export function createHerdRescue({ THREE, scene, hAt, normalAt, makeHorse, onEve
     }
     if (state.horses.every(h => h.state === 'corral') && state.guards.every(g => g.mode === 'waiting')) {
       state.gateOpen = false; stage('captive');
-      dialog('Ветер', 'Табун в загоне. Я найду засов и открою ворота.');
+      dialog('Ветер', 'Как же вас выпустить? Ага, вот засов!');
     }
   }
 
@@ -186,7 +186,7 @@ export function createHerdRescue({ THREE, scene, hAt, normalAt, makeHorse, onEve
       }
     }
     if (state.horses.every(h => h.state === 'safe')) {
-      stage('complete'); dialog('Ветер', 'Вы свободны! Теперь эта поляна станет вашим домом.'); emit('complete');
+      stage('complete'); dialog('Ветер', 'Мы выбрались! Только посмотрите, какой простор!'); emit('complete');
     }
   }
 
