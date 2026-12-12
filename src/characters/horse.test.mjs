@@ -194,6 +194,36 @@ test('Veter has an unspotted coat, a left forelock below the eye and surface-bou
     gltf.scene.traverse(node => { if (node.material?.name === 'Veter_Blaze') originalBlaze.push(node); });
     assert.ok(originalBlaze[0].material.color.r > .8, 'Runtime changes do not alter the shared GLB materials');
     assert.ok(cast.horses[2].rig.getObjectByName('HorseSkin').geometry.index,
-      'Other horses keep their source geometry, including their normal forelocks');
+      'Herd members retain an indexed skin');
+  } finally { cast.dispose(); }
+});
+
+test('portrait detail and distant silhouette use bounded ranges of one indexed skin', async () => {
+  const { cast } = await loadCast();
+  const camera = new THREE.PerspectiveCamera();
+  try {
+    for (const { rig } of cast.horses) {
+      const skin = rig.getObjectByName('HorseSkin');
+      const geometry = skin.geometry;
+      const { nearCount, farCount } = geometry.userData;
+      assert.ok(nearCount / 3 <= 10_000 && farCount / 3 <= 2_300);
+      assert.equal(nearCount + farCount, geometry.index.count);
+      const { position, normal, motion, skinIndex } = geometry.attributes;
+      assert.equal(position.count, motion.count);
+      assert.ok(motion.array.every(Number.isFinite));
+      assert.ok(normal.array.every(Number.isFinite));
+      assert.ok(position.array.every(Number.isFinite));
+      assert.ok(geometry.index.array.every(i => i < position.count));
+      assert.ok(skinIndex.array.every(i => i < skin.skeleton.bones.length));
+      assert.ok(motion.array.some((f, i) => i % 4 === 3 && f === -1), 'Blinking eye');
+      assert.ok(motion.array.some((f, i) => i % 4 === 3 && f === 1), 'Wind in hair');
+      for (const distant of [false, true, false]) {
+        camera.position.set(0, 2, distant ? 40 : 3);
+        camera.updateMatrixWorld();
+        skin.onBeforeRender(null, null, camera);
+        assert.equal(geometry.drawRange.start, distant ? nearCount : 0);
+        assert.equal(geometry.drawRange.count, distant ? farCount : nearCount);
+      }
+    }
   } finally { cast.dispose(); }
 });

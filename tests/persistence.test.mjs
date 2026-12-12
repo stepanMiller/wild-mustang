@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { decodeSave, writeSave, readSave, validateCheckpoint, SAVE_VERSION } from '../src/persistence.js';
 import { createRescueSave } from '../src/adventures/rescue-state.js';
 
+import { createValleySave } from '../src/adventures/valley-state.js';
+
 const legacy = {x:-52,z:-36,quest:3,trust:75,apples:1,phase:'quests',alexFollows:true,taken:[true,false,false]};
 test('legacy progress migrates with correctly derived abilities and partial rescue',()=>{
   const result=decodeSave(JSON.stringify({...legacy,freeProgress:2}));
@@ -81,4 +83,27 @@ test('bonus cannot bypass the main-story unlock or become a fourth completed cha
   assert.ok(result);
   assert.deepEqual(result.completedChapters,[1]);
   assert.equal(result.activeAdventure ?? null,null);
+});
+
+test('A fresh valley save resumes before the child has opened chapter one',()=>{
+  const saved=decodeSave({version:3,activeAdventure:'valley-song',
+    adventures:{valleySong:{...createValleySave(),stage:'trust',playTime:5}}});
+  assert.equal(saved.activeAdventure,'valley-song');
+  assert.equal(saved.adventures.valleySong.playTime,5);
+  assert.equal(saved.checkpoint,null);
+  assert.deepEqual(saved.completedChapters,[]);
+});
+
+test('Neither optional adventure can overwrite the other or the completed journey',()=>{
+  const source={version:3,activeAdventure:'valley-song',checkpoint:epilogue,completedChapters:[1,2,3],
+    adventures:{valleySong:createValleySave(),herdRescue:createRescueSave()}};
+  const saved=decodeSave(JSON.stringify(source));
+  assert.equal(saved.adventures.herdRescue.stage,'watch');
+  assert.equal(saved.adventures.valleySong.stage,'echo');
+  source.adventures.valleySong.foal.x=110;
+  const recovered=decodeSave(source);
+  assert.equal(recovered.activeAdventure,null);
+  assert.equal(recovered.adventures.valleySong,null);
+  assert.deepEqual(recovered.adventures.herdRescue,saved.adventures.herdRescue);
+  assert.deepEqual(recovered.checkpoint,saved.checkpoint);
 });

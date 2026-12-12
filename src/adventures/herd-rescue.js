@@ -102,7 +102,7 @@ export function createHerdRescue({ THREE, scene, hAt, normalAt, makeHorse, onEve
       } else if (g.mode === 'swing' && h) {
         move(h, RESCUE_LAYOUT.fleeing[h.id], .65, dt);
         g.heading = Math.atan2(h.x - g.x, h.z - g.z);
-        if (g.clock >= 1.35) { changeGuard(g, 'throw'); progress(); }
+        if (g.clock >= 1.35) { changeGuard(g, 'throw'); emit('sound', { cue: 'lasso', x: g.x, z: g.z }); progress(); }
       } else if (g.mode === 'throw' && h) {
         move(h, RESCUE_LAYOUT.fleeing[h.id], .40, dt);
         if (g.clock >= .85) {
@@ -264,6 +264,7 @@ export function createHerdRescue({ THREE, scene, hAt, normalAt, makeHorse, onEve
       state.horses.forEach(h => { h.state = 'following'; h.routeIndex = 0; h.guard = -1; });
       state.guards.forEach(g => { g.target = -1; changeGuard(g, 'waiting'); });
       stage('escape'); camp.gateCollision.active = false;
+      emit('sound', { cue: 'gate', x: RESCUE_LAYOUT.gate[0], z: RESCUE_LAYOUT.gate[1] });
       dialog('Ветер', 'Ворота открыты. За мной, к большой поляне!');
     } };
   }
@@ -298,6 +299,7 @@ export function createHerdRescue({ THREE, scene, hAt, normalAt, makeHorse, onEve
   }
   return {
     group, start, stop, action, target, snapshot, tracker, actors, obstacles, cameraObstacles: obstacles,
+    get stage() { return state.stage; },
     get ready() { return ready; },
     isComplete: () => state.stage === 'complete',
     update(dt, player) {

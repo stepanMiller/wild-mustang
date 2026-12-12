@@ -47,7 +47,7 @@ export function createPrairieSky(THREE, random) {
     uniforms: {
       zenith: { value: new THREE.Color() }, horizon: { value: new THREE.Color() },
       sunDir: { value: new THREE.Vector3() }, clouds: { value: cloudPainting(THREE, random) },
-      drift: { value: 0 },
+      drift: { value: 0 }, dusk: { value: 0 }, paintedSky: { value: null },
     },
     vertexShader: `
       varying vec3 direction;
@@ -62,8 +62,8 @@ export function createPrairieSky(THREE, random) {
       varying vec3 direction;
       varying vec2 skyUv;
       uniform vec3 zenith, horizon, sunDir;
-      uniform float drift;
-      uniform sampler2D clouds;
+      uniform float drift, dusk;
+      uniform sampler2D clouds, paintedSky;
       void main() {
         vec3 ray = normalize(direction);
         float height = smoothstep(-.09, .34, ray.y);
@@ -76,8 +76,25 @@ export function createPrairieSky(THREE, random) {
         vec3 cloudBase = mix(zenith, horizon, .5) * .87;
         vec3 cloudLight = mix(vec3(1.06,.96,.84), vec3(1.45,1.05,.67), pow(sun, 5.));
         sky = mix(sky, mix(cloudBase, cloudLight, cloud.r), cloud.a);
+        if (dusk > .001) {
+          // A fixed scenic horizon, projected by view direction. Blend a narrow
+          // rear seam only. All nearer layers move with the player in 3D.
+          float bearing = atan(ray.x, -ray.z) - .62;
+          float theta = atan(sin(bearing),cos(bearing));
+          float u = .5 + .5 * sin(theta*.5 + .19*sin(theta));
+          float v = clamp(.255 + asin(clamp(ray.y,-1.,1.))*.94,.003,.997);
+          vec3 mountains = texture2D(paintedSky, vec2(u,v)).rgb;
+          if(abs(theta)>2.7){
+            vec3 opposite = texture2D(paintedSky, vec2(1.-u,v)).rgb;
+            mountains = mix(mountains,opposite,.5*smoothstep(2.70,3.14159,abs(theta)));
+          }
+          vec3 painted = pow(mountains,vec3(2.2));
+          sky = mix(sky,painted,dusk);
+        }
         gl_FragColor = vec4(sky, 1.);
-        #include <tonemapping_fragment>
+        if (dusk < .5) {
+          #include <tonemapping_fragment>
+        }
         #include <encodings_fragment>
       }`,
   });

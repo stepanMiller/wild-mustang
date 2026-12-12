@@ -1,5 +1,7 @@
 /** Local recorded audio. No remote service, runtime speech synthesis or timers. */
+import { STORY_VOICE_TEXT } from './story/voices.js';
 export const VOICE_CUES = Object.freeze([
+  ...Object.keys(STORY_VOICE_TEXT),
   'tutorial-move', 'tutorial-look', 'tutorial-gallop', 'tutorial-jump', 'tutorial-alex',
   'storm-tracks', 'storm-ford', 'storm-apples', 'storm-foal', 'storm-hill', 'storm-lookout',
   'willow-tracks', 'willow-meadow', 'willow-ford', 'willow-crossing', 'willow-rest', 'willow-clue',
@@ -25,6 +27,8 @@ export const AUDIO_ASSETS = Object.freeze({
     music: 'assets/audio/sfx/music-option.mp3'
   })
 });
+
+import { createValleyScore } from './valley-score.js';
 
 const bounded = (value, fallback) => Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : fallback;
 const bufferBytes = buffer => buffer.length * buffer.numberOfChannels * 4;
@@ -58,6 +62,8 @@ export function createAdventureAudio({
   const unavailable = id => { failures.add(id); return null; };
   const audible = () => ready && !paused && !disposed && ctx?.state === 'running';
 
+  const score = createValleyScore({ fetchBytes, decode, loadEffect, audible, levels, unavailable, failures, fade });
+
   function fade(param, value, seconds = .18) {
     if (!param || !ctx) return;
     try {
@@ -70,6 +76,7 @@ export function createAdventureAudio({
   }
 
   function mix() {
+    score.duck(Boolean(voice));
     const duck = voice ? .28 : 1;
     fade(musicGain?.gain, bounded(levels.music, .55) * .42 * duck, voice ? .08 : .35);
     fade(ambienceGain?.gain, bounded(levels.sfx, .75) * duck, voice ? .08 : .35);
@@ -101,8 +108,9 @@ export function createAdventureAudio({
   }
 
   function streamLevel(id) {
-    if (id === 'music') return bounded(levels.music, .55) > 0 ? 1 : 0;
+    if (id === 'music') return !score.valley() && bounded(levels.music, .55) > 0 ? 1 : 0;
     if (bounded(levels.sfx, .75) === 0) return 0;
+    if (score.valley() && id === 'bird') return .025;
     if (id === 'wind') return (environment.chapter === 2 ? .11 : .2) + environment.movement * .05;
     if (id === 'forest') return environment.chapter === 2 ? .22 : 0;
     if (id === 'bird') return environment.chapter === 2 ? .07 : .11;
@@ -173,6 +181,7 @@ export function createAdventureAudio({
           streams.set(id, { element, source, gain, pending: false, failed: false });
         } catch { unavailable(id); }
       }
+      score.attach(ctx, musicGain, ambienceGain, effectsGain);
       ready = true;
       mix();
       return true;
@@ -263,12 +272,14 @@ export function createAdventureAudio({
     return Promise.resolve(resumed).then(() => {
       if (disposed || paused) return false;
       updateStreams();
+      score.resume();
       return ctx.state === 'running';
     }).catch(() => { unavailable('resume'); return false; });
   }
 
   function pause() {
     paused = true;
+    score.pause();
     ++epoch;
     cancelCue();
     for (const source of activeEffects) stopSource(source);
@@ -278,6 +289,8 @@ export function createAdventureAudio({
   }
 
   function reset() {
+    score.reset();
+    updateStreams();
     ++epoch;
     cancelCue();
     for (const source of activeEffects) stopSource(source);
@@ -402,7 +415,11 @@ export function createAdventureAudio({
     if (Number.isFinite(next.sfx)) levels.sfx = bounded(next.sfx, levels.sfx);
     if (typeof next.voice === 'boolean') levels.voice = next.voice;
     if (levels.voice === false) cancelCue();
-    mix(); updateStreams();
+    mix(); updateStreams(); score.sync();
+  }
+
+  function setScore(scene) {
+    if (!disposed && score.setScore(scene)) updateStreams();
   }
 
   function setEnvironment(next) {
@@ -413,7 +430,7 @@ export function createAdventureAudio({
   }
 
   function dispose() {
-    pause(); disposed = true;
+    pause(); score.reset(); disposed = true;
     for (const stream of streams.values()) {
       stream.element.removeAttribute('src');
       try { stream.element.load(); stream.source.disconnect(); } catch {}
@@ -432,6 +449,7 @@ export function createAdventureAudio({
       voiceCacheEntries: voiceCache.size, voiceCacheBytes: voiceBytes,
       effectCacheEntries: effectsCache.size, effectCacheBytes: effectsBytes,
       activeEffects: activeEffects.size,
+      score: score.status(),
       musicDucked: Boolean(voice),
       settings: Object.freeze({ ...levels }),
       environment: Object.freeze({ ...environment }),
@@ -443,5 +461,5 @@ export function createAdventureAudio({
     });
   }
 
-  return Object.freeze({ get cue(){return voiceId;}, unlock, resume: unlock, pause, reset, playCue, playEffect, playStep, playChime, setSettings, setEnvironment, status, dispose });
+  return Object.freeze({ get cue(){return voiceId;}, unlock, resume: unlock, pause, reset, setScore, playAccent: score.playAccent, playCue, playEffect, playStep, playChime, setSettings, setEnvironment, status, dispose });
 }
