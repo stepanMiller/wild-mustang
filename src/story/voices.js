@@ -1,4 +1,5 @@
 import { CHAPTERS } from './chapters.js';
+import { BELL_LINES } from '../adventures/bell-state.js';
 import { TRAILS_LINES } from '../adventures/trails-state.js';
 import { VALLEY_LINES } from '../adventures/valley-state.js';
 
@@ -24,7 +25,7 @@ const entries = {
   'rescue-complete': 'Мы выбрались! Только посмотрите, какой простор!'
 };
 for (const [stage,text] of Object.entries(RESCUE_RETURN)) entries['rescue-resume-' + stage] = text;
-for (const [id,line] of Object.entries({...VALLEY_LINES, ...TRAILS_LINES})) entries[id] = line.text;
+for (const [id,line] of Object.entries({...VALLEY_LINES, ...TRAILS_LINES, ...BELL_LINES})) entries[id] = line.text;
 for (const c of Object.values(CHAPTERS)) {
   entries['story-open-' + c.id] = c.opening[0].text;
   for (const q of c.quests) if (q.lines?.length) entries['story-' + q.id] = q.lines[0].text;

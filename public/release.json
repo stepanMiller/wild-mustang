@@ -1,16 +1,22 @@
 {
-  "version": "1.2.0-rc.1",
+  "version": "1.3.0-rc.1",
   "game": "Ветер прерий",
-  "date": "2026-12-12",
+  "date": "2026-12-16",
   "chapters": 3,
   "manualIPadSafari": "pending",
   "sourceSha256": {
-    "index.html": "8fdcf3002b66acce1d3dc5b98469508c31c0f0a8342ac3a437b7cb07cf05cb51",
-    "public/assets/audio/audio-manifest.json": "7228e1347e1990c4f0aa4ff70770a0cad97e027cf1e547826b66ca0f1b2bb071",
-    "public/assets/licenses/audio-credits.html": "13f5ad85c267f79bd8c117abb27264879c40bb8ccdad1a21e4478fd866e8529e",
+    "index.html": "10a25c0ff33eb8182fcdc009d2c52d1fa3c0850634e6c2d0dfc37b9f6c001958",
+    "public/assets/audio/audio-manifest.json": "31927b1ceff1dec84a2747ac855405235e1c1c3bc2d7065605d2296b8fc9aef8",
+    "public/assets/licenses/audio-credits.html": "7ff51003a062fc669ccbf96c141d573413e4b5a869bd5621a3a9cc0307e0a3ea",
     "public/assets/valley-sky.webp": "e5e066c23d7e6b2f10528c0d92ea0b86ae354abcfc6fe908f2c27aca0df00eb4",
     "public/assets/valley-title.webp": "395b9c01167cef25edb73c758d8ffb7b26f9ec72d68c7a219552d54f140dd88b",
     "public/favicon.svg": "ed893d80a35efa7a602ac6a44c7f763a3ba4dda7cc8aa5af99bc86d46cca483a",
+    "src/adventures/bell-art.js": "a958b4c8bfafa31339a054ddfdd535e43c5a2ea7263072ee9192eaf04a41d117",
+    "src/adventures/bell-errands.js": "9fb62b2ade31a48c21eb42d4705bb6faf0ce19e2d33d16b4d01f8a1fe189a43b",
+    "src/adventures/bell-panel.js": "d358a34947f0e40774e86cc0954a9977b9e44e28113ac9af2d9b00f46f4844e2",
+    "src/adventures/bell-policy.js": "9c9fcb5dbdbec6353dd908c264a0c2e6ecc67360001e7d77910de143e637157f",
+    "src/adventures/bell-state.js": "cfda6a994b993a32bfedd4ae3433daf6964d181326c6527636e6f29143a84e81",
+    "src/adventures/bell.js": "84dfca2fb5c04f7301940a1329e215a9c2bb9bbc5ff90c6ee34f0f8c4e979aa8",
     "src/adventures/herd-rescue.js": "4b9178363ec565c752a9d1c91c8e7f10140d9ae425ef0518569455260e5fd7e6",
     "src/adventures/rescue-art.js": "99dd4baa50646e6b7cf9530363d034111494a34805cfb2e66b01531c5fdc3e0c",
     "src/adventures/rescue-state.js": "ea46fbd7a19f816ce15a88514c366dc4593727447f98b476d61b06ed7a428753",
@@ -23,6 +29,7 @@
     "src/adventures/valley-state.js": "d8cb170ccfd93e9629bdbcbaef5f19bff3a08f60c60164e1b0dbae483b5ea096",
     "src/audio-cues.js": "b796878ffa9f72833ef8e56e3da0d38387e1162eb5840f4e300d1e4739227d02",
     "src/audio.js": "92f48527134e6d3fa8016d6d2770c96fd766966ed2494052d66bf10938d120ed",
+    "src/bell.css": "3f4664426d0723075c063c9944e30157fa99393dd6e15d7406dece855d137cd4",
     "src/boot.js": "00ab5d30e413bfa91c6a84200de42bded4f47bf27a34012af32ca57dbdbd7621",
     "src/camera.js": "a6025379e0b31bd4627e883a0f11512ef9afbd40e551e7f6eccedc29b8368215",
     "src/characters/alex.js": "5a9fd9a750febd79460c71c6373073d4e4eb346632e6ff5380ceab66d107acad",
@@ -34,9 +41,9 @@
     "src/characters/horse-surface.js": "6362ce8689cd3d223cf1561060e5aa98302ebc14388d3e59e9cf07708782034c",
     "src/contact-shadows.js": "e4d95015b0e2f65d322ba3a7ffedef785a36db97fcedc0e32e2e5e52ff935131",
     "src/creek.js": "44e91c896e601167c7051527701732061a8b433161cd4d2cccdd2c433bede922",
-    "src/game.js": "54e7c518a03316ee25cc5e86de33a2e82396323c3a0ce284f5994ba92ce27719",
+    "src/game.js": "a63f7ac7c58b74b923e269d7daab946eba558ec2ecad7751868b96aa21c5369d",
     "src/navigation.js": "775c7d6c405fa219afbfa02ddf64fab83eb910077f7f260d9dea14c3646685a3",
-    "src/persistence.js": "e5220e5b6c0243978f33e4e8efc2c4e94c785e427cb55274c481ae399ad0cbde",
+    "src/persistence.js": "37a9978d8e2a4c32e51f336833024ec7c9a913b0589c3935bdf27736d0bf3b9f",
     "src/prairie-plants.js": "00da6ec7f8fd26b7f845317fd26b4f582e85eb8ec80ba985bd4d2deea1bbfae1",
     "src/prairie-ranges.js": "53a409a3ae90c2585aae597f88076209c34cf3129a8c85ee259c0e3bfcb7d477",
     "src/prairie-sky.js": "4f944f58f34dd0462cfabda6f881b63f1d8351e2fba98204a7b1cf162e7f0ef3",
@@ -46,11 +53,11 @@
     "src/story/environment.js": "b0fa3890cca61d76fa0870be32f71b2a795205711d737b66ae4e786412233140",
     "src/story/ford-escort.js": "5bb6951b2f395e64851056df23b4daf1d19a35ec9abc94ab6f4a0be84ffde681",
     "src/story/index.js": "610f9b27e49f87f9d2101e5062ebc78b42d7c73226fbeaf0eeecebeec81b4abd",
-    "src/story/voices.js": "bc177c34bbdf10d3e11cc2bf0a05f264a765d011f2278fe8e3b64cd1d6806252",
+    "src/story/voices.js": "acc899e20a6fe373c2a8a2124f3d3a18fccdbf72b60fe20ce195d6d1b2ab7416",
     "src/ui-icons.js": "c327c7798767d04e01a8e006f6c6ae5de2b00b4e5e0b4f09cc9bf86efdd14139",
     "src/valley-landscape.js": "e023b6f6f86a7afe4d38794a7d424e390e8c518467867586fbfb11984078102a",
     "src/valley-score.js": "eee2536cbbc8c9421b03403a6bc069087a8582ff19bb35a211d8e67f138eb48f",
-    "src/valley.css": "14271d239a4f1cfeb3b1a30f5c5ca9761469093e4f826d6b05e5417a6bdeb3b7"
+    "src/valley.css": "806799224674da8b5b07b9e7694c92a1ccb5578d39ee43f72416b30a9fd970ab"
   },
   "toolchain": {
     "three": "0.128.0",
@@ -74,14 +81,21 @@
       "name": "Звёздная тропа",
       "unlock": "immediate",
       "missions": 5
+    },
+    {
+      "id": "bell-ford",
+      "name": "Колокольчик у брода",
+      "unlock": "immediate",
+      "missions": 3,
+      "optionalErrands": 3
     }
   ],
   "audio": {
-    "spokenClips": 98,
-    "dialogues": 75,
+    "spokenClips": 117,
+    "dialogues": 94,
     "guides": 23,
-    "synthesizedVoices": 4,
+    "synthesizedVoices": 7,
     "scoreAndFoley": 12
   },
-  "baseCommit": "adcacd9405e3e81025d87e56c8bf35db589bdb40"
+  "baseCommit": "fd1d11f2713e84f5e7b39b2158269f7613ed350b"
 }

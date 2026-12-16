@@ -14,6 +14,9 @@ import { applyIcons } from './ui-icons.js';
 import { createContactShadows } from './contact-shadows.js';
 import { attachCharacters } from './characters/characters.js';
 import { decorateHeroFallback } from './characters/hero-appearance.js';
+import { createBell } from './adventures/bell.js';
+import { BELL_LAYOUT, BELL_TASKS } from './adventures/bell-state.js';
+import { createBellPanel } from './adventures/bell-panel.js';
 import { createTrails } from './adventures/trails.js';
 import { TRAILS_LAYOUT, TRAILS_TASKS } from './adventures/trails-state.js';
 import { createValleySong } from './adventures/valley-song.js';
@@ -31,6 +34,7 @@ applyIcons();
 const clamp = (v,a,b) => v<a?a:(v>b?b:v);
 const lerp = (a,b,t) => a+(b-a)*t;
 const TAU = Math.PI*2;
+const turnDelta = a => Math.atan2(Math.sin(a),Math.cos(a));
 function hashRand(seed){
   let t = seed >>> 0;
   return function(){
@@ -50,7 +54,7 @@ const S = {
 };
 const G = {
   chapter:1, completedChapters:[], finished:false,
-  activeAdventure:null, adventures:{herdRescue:null,valleySong:null,starTrails:null},
+  activeAdventure:null, adventures:{herdRescue:null,valleySong:null,starTrails:null,bellFord:null},
   questSteps:0, phase:'menu',        // menu | tutorial | meet | quests | cine | done
   tutStep:0,
   quest:0,             // индекс текущего задания
@@ -135,11 +139,11 @@ rim.position.set(-35, 12, -55); scene.add(rim);
 const sky = createPrairieSky(THREE, hashRand(0x78cc3));
 scene.add(sky);
 const skyUniforms = sky.material.uniforms;
-// The two linked adventures share one meadow and one sky, even when the
+// The sunset adventures share one meadow and one sky, even when the
 // player goes directly from the last note into the night ride.
-const isDusk=()=>G.phase==='valley' || G.phase==='trails';
-const duskEpisode=()=>G.phase==='trails'?trails:valley;
-const duskFinish=()=>G.phase==='trails'?'#trailsFinish':'#valleyFinish';
+const isDusk=()=>G.phase==='bell' || G.phase==='valley' || G.phase==='trails';
+const duskEpisode=()=>G.phase==='bell'?bell:G.phase==='trails'?trails:valley;
+const duskFinish=()=>G.phase==='bell'?'#bellFinish':G.phase==='trails'?'#trailsFinish':'#valleyFinish';
 let sunsetTexture;
 function chapterLight(id) {
   skyUniforms.dusk.value = 0;
@@ -260,7 +264,7 @@ function buildGrass(){
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(),
       _p = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler();
 function activeLayout(){
-  return G.phase==='trails'?TRAILS_LAYOUT:G.phase==='valley'?VALLEY_LAYOUT:G.phase==='rescue'?RESCUE_LAYOUT:CHAPTERS[G.chapter];
+  return G.phase==='bell'?BELL_LAYOUT:G.phase==='trails'?TRAILS_LAYOUT:G.phase==='valley'?VALLEY_LAYOUT:G.phase==='rescue'?RESCUE_LAYOUT:CHAPTERS[G.chapter];
 }
 function activeObstacles(){
   return isDusk()?valleyObstacles:G.phase==='rescue'?rescueObstacles:obstacles;
@@ -625,18 +629,26 @@ function narrateGuide(force=false){
   if(G.paused || !S.voice)return;
   const cue=currentCue();
   if(force || S.autoGuide || G.phase==='cine')speech.objective(cue,force);
+  // A repeated hint deserves a fresh reading window even if the previous
+  // caption is still visible or a slow frame misses the start of the clip.
+  if(force && S.subs && cue && !isDialogueCue(cue)){
+    readAlong=cue;
+    readUntil=G.playTime+4.6;
+    updateVoiceCaption();
+  }
 }
+const isDialogueCue=id=>/^(story|valley|trails|rescue|bell)-/.test(id);
 let readAlong=null, readUntil=0;
 function updateVoiceCaption(){
   // Leave short instructions visible for a full reading window even on slow
   // devices, where a clip may finish in just two or three rendered frames.
   const live=A.cue;
   if(G.paused || !S.voice || !S.subs || readAlong!==currentCue())readAlong=null;
-  if(live && !/^(story|valley|trails|rescue)-/.test(live)){
+  if(live && !isDialogueCue(live)){
     if(readAlong!==live){readAlong=live;readUntil=G.playTime+4.6;}
   }else if(live || G.playTime>=readUntil)readAlong=null;
   const id=live||readAlong,caption=$('#voiceCaption');
-  const dialogue=id && /^(story|valley|trails|rescue)-/.test(id);
+  const dialogue=id && isDialogueCue(id);
   const shown=!!id && S.subs && !G.paused && (!dialogue || !$('#dialog').classList.contains('on')) && G.phase!=='cine';
   caption.hidden=!shown;$('#trackSub').hidden=shown;
   if(shown && caption.textContent!==AUDIO_CUE_TEXT[id])caption.textContent=AUDIO_CUE_TEXT[id];
@@ -829,8 +841,10 @@ function updateTracker(){
   if(isDusk()){
     storyWorld.setQuest(-1);
     const task=duskEpisode().tracker(), night=G.phase==='trails';
-    const title=night?'Звёздная тропа':'Песня долины';
-    $('#chapterTag').textContent=title+' · '+task.mission+' / '+(night?TRAILS_TASKS.length:3);
+    const title=G.phase==='bell'?'Колокольчик у брода':night?'Звёздная тропа':'Песня долины';
+    $('#chapterTag').textContent=G.phase==='bell' && bell.isComplete()
+      ? 'У фонаря · '+bell.snapshot().errands.done.length+' / 3'
+      : title+' · '+task.mission+' / '+(night?TRAILS_TASKS.length:3);
     $('#log .sub').textContent=title;
     $('#trackTitle').textContent=task.title;
     $('#trackSub').textContent=task.subtitle;
@@ -865,7 +879,7 @@ function renderLog(){
   const el = $('#questList'); el.innerHTML='';
   if(G.phase==='rescue'||isDusk()){
     const story=isDusk()?duskEpisode():null;
-    const tasks=G.phase==='trails'?TRAILS_TASKS:story?[
+    const tasks=G.phase==='bell'?BELL_TASKS:G.phase==='trails'?TRAILS_TASKS:story?[
       ['Огоньки в траве','Позови жеребёнка. Подойди к нему шагом и немного постой рядом.'],
       ['Три колокольчика','Пробеги с малышом под тремя арками. Послушай, как он тебе отвечает.'],
       ['Песня для мамы','На поляне откликнись на три ноты малыша. Подожди, пока из-за холма покажется табун.']
@@ -873,6 +887,16 @@ function renderLog(){
       ['Проследить за отрядом','Кавалеристы ловят лошадей и ведут их в загон.'],
       ['Открыть загон','Подойди к воротам и толкни засов.'],
       ['Вывести табун','Иди по золотым отметкам на тихую поляну.']];
+    if(G.phase==='bell'&&bell.isComplete()){
+      const {active,done}=bell.snapshot().errands;
+      const jobs=[['shop','Пропавшая посылка'],['track','Следы у брода'],['ray','Огни на берегу']];
+      for(const [id,label] of jobs){
+        const row=document.createElement('div');
+        row.className='quest'+(done.includes(id)?' done':active===id?' now':'');
+        row.textContent=(done.includes(id)?'✓ ':active===id?'➜ ':'· ')+label;
+        el.appendChild(row);
+      }
+    }
     const index=story?(story.isComplete()?tasks.length:story.tracker().mission-1)
       :['watch','roundup','captive','escape','complete'].indexOf(rescue.stage);
     tasks.forEach(([title,description],i)=>{
@@ -1001,11 +1025,11 @@ function say(who,text,id=lineId(text)){
   const show=()=>{
     if(!S.subs || G.phase==='cine')return;
     $('#dlgWho').textContent=who;$('#dlgText').textContent=text;
-    $('#dialog').classList.add('on');dlgT=4.5;
+    $('#dialog').classList.add('on');dlgT=G.phase==='bell'?5.25:4.5;
   };
   // Preserve readable dialogue with a blocked audio context. Defer only
   // when another character actually has the floor.
-  const queued=S.voice && id && !!A.cue && /^(story|valley|trails|rescue)-/.test(A.cue);
+  const queued=S.voice && id && !!A.cue && /^(story|valley|trails|rescue|bell)-/.test(A.cue);
   if(!queued)show();
   if(S.voice)speech.character(id,queued?show:null);
 }
@@ -1022,6 +1046,11 @@ function pauseGame(p,initial=false){
 
 /* --- кнопки меню --- */
 $('#btnPlay').onclick = ()=>startGame(!!G.activeAdventure && !!G.checkpoint,1,true);
+const bellPanel=createBellPanel(document);
+const playBell=()=>startValley(!!G.adventures.bellFord && (G.adventures.bellFord.stage!=='complete' || !!G.adventures.bellFord.errands?.active),false,true);
+$('#btnBellStart').onclick=$('#btnBell').onclick=playBell;
+$('#btnBellAgain').onclick=()=>startValley(false,false,true);
+$('#btnBellMenu').onclick=toMenu;
 const playTrails=()=>startValley(!!G.adventures.starTrails && G.adventures.starTrails.stage!=='complete',true);
 $('#btnTrailsStart').onclick=$('#btnTrails').onclick=$('#btnValleyTrails').onclick=playTrails;
 $('#btnTrailsAgain').onclick=()=>startValley(false,true);
@@ -1031,7 +1060,7 @@ $('#btnValley').onclick=playValley;
 $('#btnValleyStart').onclick=playValley;
 $('#btnValleyAgain').onclick=()=>startValley(false);
 $('#btnValleyMenu').onclick=toMenu;
-$('#btnTrailsRoam').onclick=$('#btnValleyRoam').onclick=()=>{
+$('#btnBellRoam').onclick=$('#btnTrailsRoam').onclick=$('#btnValleyRoam').onclick=()=>{
   screen(duskFinish(),false);$('#hud').classList.add('on');
   resetTo(P.x,P.z);pauseGame(false,true);updateTracker();
 };
@@ -1145,7 +1174,7 @@ function saveCheckpoint(){
   if(isDusk() && duskEpisode()?.group.visible){
     const frame=duskEpisode().snapshot();
     if(!frame)return;
-    G.adventures[G.phase==='trails'?'starTrails':'valleySong']={...frame, player:{x:P.x,z:P.z,heading:P.heading},playTime:G.playTime};
+    G.adventures[G.phase==='bell'?'bellFord':G.phase==='trails'?'starTrails':'valleySong']={...frame, player:{x:P.x,z:P.z,heading:P.heading},playTime:G.playTime};
     G.hasSave=true;persist();return;
   }
   if(G.phase==='rescue' && !rescueStarting){
@@ -1209,6 +1238,7 @@ function applyCheckpoint(checkpoint){
   return true;
 }
 function startGame(cont,chapter=1,storyOnly=false){
+  if(cont && !storyOnly && G.activeAdventure==='bell-ford' && G.adventures.bellFord){startValley(true,false,true);return;}
   if(cont && !storyOnly && G.activeAdventure==='star-trails' && G.adventures.starTrails){startValley(true,true);return;}
   if(cont && !storyOnly && G.activeAdventure==='valley-song' && G.adventures.valleySong){startValley(true);return;}
   if(!cont && chapter>1 && !G.completedChapters.includes(chapter-1)) return;
@@ -1216,7 +1246,7 @@ function startGame(cont,chapter=1,storyOnly=false){
   if(G.phase==='rescue'||isDusk())saveCheckpoint();
   stopValley();rescue.stop();G.activeAdventure=null;storyWorld.groups.root.visible=true;herdTrail.visible=true;
   initAudio();
-  ['#start','#finish','#rescueFinish','#valleyFinish','#trailsFinish','#chapters','#pause','#map','#log','#settings'].forEach(id=>screen(id,false));
+  ['#start','#finish','#rescueFinish','#valleyFinish','#trailsFinish','#bellFinish','#chapters','#pause','#map','#log','#settings'].forEach(id=>screen(id,false));
   $('#hud').classList.add('on'); joyLayout();
   if(cont && G.checkpoint && applyCheckpoint(G.checkpoint)) toast('Продолжаем путь');
   else {
@@ -1234,32 +1264,38 @@ function startGame(cont,chapter=1,storyOnly=false){
   hint(G.phase==='tutorial'?TUT[G.tutStep].s:QUESTS[G.quest]?.s || 'Подойди к Алексу.');
 }
 let rescueStarting=false,rescueSaveTimer=0,winDelay=0;
-let valley=null,trails=null,valleyObstacles=[],valleySaveTimer=0;
+let bell=null,valley=null,trails=null,valleyObstacles=[],valleySaveTimer=0;
 const meadow=new THREE.Group();
 scene.add(meadow);
 function stopValley(){
-  valley?.stop();trails?.stop();
+  valley?.stop();trails?.stop();bell?.stop();bellPanel.clear();
   meadow.visible=false;
   ground.material=daylightGround;
   if(grass)grass.visible=true;
   ranges.visible=true;
-  $('#hud').classList.remove('valley','trails','is-shot');
+  $('#hud').classList.remove('valley','trails','bell','is-shot');
   skyUniforms.dusk.value=skyUniforms.night.value=0;
 }
 function duskScore(stage){
+  if(G.phase==='bell'){
+    if(stage==='complete'||stage==='reunion')return stage;
+    if(stage==='guide'||stage==='return')return 'lanterns';
+    return stage==='escort'||stage==='choose'?'bells':'trust';
+  }
   if(G.phase!=='trails'||stage==='complete')return stage;
   return stage==='beacon'?'lanterns':stage==='reunion'?'starlitHome':'starlight';
 }
-function startValley(cont=false,night=false){
-  const next=night?'trails':'valley';
+function startValley(cont=false,night=false,ford=false){
+  const next=ford?'bell':night?'trails':'valley';
   if(G.phase!==next)saveCheckpoint();
-  const saved=cont?G.adventures[night?'starTrails':'valleySong']:null;
+  const saved=cont||ford?G.adventures[ford?'bellFord':night?'starTrails':'valleySong']:null;
   pauseGame(true);initAudio();rescue.stop();stopValley();
-  ['#start','#finish','#rescueFinish','#valleyFinish','#trailsFinish','#chapters','#pause','#map','#log','#settings'].forEach(id=>screen(id,false));
+  ['#start','#finish','#rescueFinish','#valleyFinish','#trailsFinish','#bellFinish','#chapters','#pause','#map','#log','#settings'].forEach(id=>screen(id,false));
   const options={THREE,scene,hAt,normalAt,makeHorse,hero:horse,onEvent:onValleyEvent};
-  if(night)trails??=createTrails(options);
+  if(ford)bell??=createBell(options);
+  else if(night)trails??=createTrails(options);
   else valley??=createValleySong(options);
-  G.phase=next;G.activeAdventure=night?'star-trails':'valley-song';
+  G.phase=next;G.activeAdventure=ford?'bell-ford':night?'star-trails':'valley-song';
   const episode=duskEpisode();
   valleyObstacles=[...obstacles,...episode.obstacles];
   const actors=[horse,...episode.actors];
@@ -1269,31 +1305,42 @@ function startValley(cont=false,night=false){
   configureChapter(1,'evening');resetWorld();
   ground.material=duskGround;
   if(grass)grass.visible=false;
-  G.timeOfDay=.76;G.playTime=saved?.playTime||0;G.trust=100;G.staminaMax=G.stamina=140;G.jumpPower=9.8;
+  G.timeOfDay=.76;G.playTime=cont?saved?.playTime||0:0;G.trust=100;G.staminaMax=G.stamina=140;G.jumpPower=9.8;
   storyWorld.groups.root.visible=herdTrail.visible=ranges.visible=false;
   alex.visible=foal.visible=herd.visible=branchGroup.visible=false;
   apples.forEach(a=>a.visible=false);
-  const spawn=episode.start(saved);
+  const spawn=episode.start(saved,ford&&!cont);
+  if(ford)G.trust=episode.snapshot().trust;
   cameraBlocks.splice(0,cameraBlocks.length,...obstacles,...cameraCanopies,...episode.cameraObstacles);
   cam.pitch=-.057;cam.dist=10.3;P.heading=spawn.heading;resetTo(spawn.x,spawn.z);
   refreshGrass(P.x,P.z);
   $('#hud').classList.add('on','valley');$('#hud').classList.remove('is-shot');
   $('#btnSkipTutorial').hidden=true;joyLayout();
   $('#hud').classList.toggle('trails',night);
+  $('#hud').classList.toggle('bell',ford);
   valleySaveTimer=0;A.setScore(duskScore(spawn.stage));pauseGame(false,true);updateTracker();saveCheckpoint();
 }
 function onValleyEvent(event){
   if(!isDusk())return;
-  if(event.type==='dialog')say(event.who,event.text,event.id);
+  if(event.type==='dialog' && (!event.hint||S.autoGuide))say(event.who,event.text,event.id);
   if(event.type==='sound'){
-    if(event.cue==='rustle')SFX.snap();
+    if(event.cue==='rustle' && G.phase==='bell')A.playEffect('foliage',{gain:.36});
+    else if(event.cue==='rustle')SFX.snap();
     else if(event.cue==='hoof')A.playStep('ground',5);
     else soundAt(event);
   }
   if(event.type==='progress'){
+    if(G.phase==='bell'){
+      G.trust=bell.tracker().trust;
+      if(event.stage==='reeds' && cam.manual<=0){
+        const [x,z]=BELL_LAYOUT.reeds;
+        cam.yaw+=turnDelta(Math.atan2(x-P.x,z-P.z)+Math.PI-cam.yaw);
+      }
+    }
     A.setScore(duskScore(event.stage));saveCheckpoint();updateTracker();
   }
   if(event.type==='complete'){
+    if(G.phase==='bell')bellPanel.finish(bell.snapshot());
     saveCheckpoint();renderChapters();
     $('#hud').classList.remove('on');screen(duskFinish(),true);pauseGame(true);
   }
@@ -1303,7 +1350,7 @@ function startRescue(cont=false){
   if(G.phase!=='rescue')saveCheckpoint();
   const saved=cont?G.adventures.herdRescue:null;
   rescueStarting=true;winDelay=0;pauseGame(true);initAudio();stopValley();
-  ['#start','#finish','#rescueFinish','#valleyFinish','#trailsFinish','#chapters','#pause','#map','#log','#settings'].forEach(id=>screen(id,false));
+  ['#start','#finish','#rescueFinish','#valleyFinish','#trailsFinish','#bellFinish','#chapters','#pause','#map','#log','#settings'].forEach(id=>screen(id,false));
   configureChapter(1);resetWorld();
   G.activeAdventure='herd-rescue';G.phase='rescue';G.trust=100;G.staminaMax=140;G.stamina=140;G.jumpPower=9.8;
   G.playTime=saved?.playTime || 0;G.alexFollows=false;G.foalFreed=false;
@@ -1340,7 +1387,7 @@ function onRescueEvent(event){
 }
 function toMenu(){
   saveCheckpoint(); pauseGame(true); $('#hud').classList.remove('on');
-  ['#pause','#map','#log','#settings','#finish','#rescueFinish','#valleyFinish','#trailsFinish','#chapters'].forEach(id=>screen(id,false));
+  ['#pause','#map','#log','#settings','#finish','#rescueFinish','#valleyFinish','#trailsFinish','#bellFinish','#chapters'].forEach(id=>screen(id,false));
   screen('#start',true); $('#cine').classList.remove('on'); G.phase='menu';rescue.stop();stopValley();renderChapters();
 }
 function finishTutorial(){
@@ -1397,7 +1444,9 @@ function drawMap(){
   g.clearRect(0,0,FW,FW);
   g.drawImage(off,0,0,FW,FW);
   const toPx = (x,z)=>[ (x/(2*R)+0.5)*FW, (z/(2*R)+0.5)*FW ];
-  if(isDusk()){
+  if(G.phase==='bell'){
+    bellPanel.map(g,FW,toPx,BELL_LAYOUT,bell.snapshot());
+  }else if(isDusk()){
     const night=G.phase==='trails',L=TRAILS_LAYOUT;
     const path=night?[L.spawn,...L.prints,...L.flowers,L.branch,...L.stops,L.home]:VALLEY_LAYOUT.route;
     const markers=night?[L.spawn,L.tracks,L.flowers[1],L.branch,L.guide,L.home]:path;
@@ -1501,7 +1550,7 @@ function updateWorld(dt){
   sun.position.set(Math.cos(sunAng) * west, Math.max(8, Math.sin(sunAng) * 90 * elevation), -85);
   const low = 1 - Math.sin(sunAng) * elevation;
   if(isDusk())sun.position.set(55,22,-78);
-  sun.intensity = G.phase==='trails'?1.24:G.phase==='valley'?1.7:lerp(1.32, 1.16, low);
+  sun.intensity = G.phase==='trails'?1.24:isDusk()?1.7:lerp(1.32, 1.16, low);
   hemi.intensity = isDusk()?.85:lerp(.82, .72, low);
   skyUniforms.sunDir.value.copy(sun.position).normalize();
   skyUniforms.drift.value = (windU.value * .000065) % 1;
@@ -1515,7 +1564,7 @@ function updateWorld(dt){
   const galloping=IN.gallop || keys['ShiftLeft'] || keys['ShiftRight'];
   const mag = clamp(Math.hypot(mvx,mvy),0,1);
 
-  const canMove = !G.paused && ['tutorial','meet','quests','epilogue','rescue','valley','trails'].includes(G.phase);
+  const canMove = !G.paused && ['tutorial','meet','quests','epilogue','rescue','valley','trails','bell'].includes(G.phase);
   const collisionObjects=activeObstacles();
 
   /* --- скорость и направление --- */
@@ -1527,7 +1576,7 @@ function updateWorld(dt){
     if(G.phase==='meet' && Math.hypot(P.x-alex.position.x,P.z-alex.position.z)<14) target=Math.min(target,3.0);
     const camDir = Math.atan2(-mvx, -mvy);
     const want = cam.yaw + Math.PI + camDir;
-    let diff = ((want - P.heading + Math.PI*3) % TAU) - Math.PI;
+    let diff = turnDelta(want-P.heading);
     const turnRate = lerp(3.4, 1.7, clamp(P.speed/12,0,1));
     P.heading += clamp(diff, -turnRate*dt, turnRate*dt);
     if(wantGallop) G.stamina = Math.max(0, G.stamina - 20*dt);
@@ -1712,7 +1761,7 @@ function updateWorld(dt){
   if(G.phase==='menu') cam.yaw += dt*0.055;
   if(cam.manual>0) cam.manual -= dt;
   else if(sp>1.2){
-    let diff = ((P.heading + Math.PI - cam.yaw + Math.PI*3)%TAU)-Math.PI;
+    let diff = turnDelta(P.heading+Math.PI-cam.yaw);
     cam.yaw += diff*clamp(dt*1.5*clamp(sp/6,0,1),0,0.2);
   }
   cameraLookPoint();
@@ -1732,12 +1781,13 @@ function updateWorld(dt){
       cam.look.x=lerp(P.x,focus.x,focus.weight);cam.look.z=lerp(P.z,focus.z,focus.weight);
       cam.look.y=lerp(cam.look.y,hAt(focus.x,focus.z)+(focus.height??2.0),focus.weight);
     }
-    const portrait=cam.manual>0?null:episode.portrait();
+    const portrait=cam.manual>0?null:G.phase==='bell'
+      ?bellPanel.shot(bell,P,BELL_LAYOUT,hAt,dt):episode.portrait();
     const weight=portrait?.weight||0;
     $('#hud').classList.toggle('is-shot',weight>.55);
     if(weight>0){
       const {x,y,z,yaw}=portrait;
-      const d=Math.max(8.35,12.9/camera.aspect);
+      const d=portrait.dist??Math.max(8.35,12.9/camera.aspect);
       cam.look.x=lerp(cam.look.x,x,weight);cam.look.y=lerp(cam.look.y,y,weight);cam.look.z=lerp(cam.look.z,z,weight);
       desired.x=lerp(desired.x,x+Math.sin(yaw)*d,weight);
       desired.y=lerp(desired.y,y+.7,weight);
@@ -1833,6 +1883,7 @@ function updateFrame(dt,companionFrame){
   $('#trustPct').textContent = Math.round(G.trust)+'%';
   $('#btnGallop').classList.toggle('dim', G.stamina<2);
 
+  if(G.phase==='bell')bellPanel.update(bell,P,()=>G.paused || G.phase!=='bell');
   actTarget = G.paused ? null : nearestAction();
   const ab=$('#btnAct'); ab.disabled=questCooldown>0;
   if(actTarget){ ab.textContent=actTarget.label; ab.classList.add('on'); }
@@ -1870,7 +1921,7 @@ ring.rotation.x=-Math.PI/2; beacon.add(ring);
 const diamond=new THREE.Mesh(new THREE.OctahedronGeometry(.5),new THREE.MeshBasicMaterial({color:0xffde8b}));
 diamond.position.y=3.2; beacon.add(diamond);scene.add(beacon);
 function updateGuidance(){
-  const t=questTarget(); beacon.visible=!!t && !G.paused && ['meet','quests','rescue','valley','trails'].includes(G.phase);
+  const t=questTarget(); beacon.visible=!!t && !G.paused && ['meet','quests','rescue','valley','trails','bell'].includes(G.phase);
   const el=$('#direction'); el.hidden=!beacon.visible;
   if(!beacon.visible) return;
   if(isDusk())beacon.visible=false;
@@ -1888,6 +1939,7 @@ if((import.meta.env.DEV || __TEST_MODE__) && ['localhost','127.0.0.1'].includes(
     snapshot:()=>({phase:G.phase,chapter:G.chapter,quest:G.quest,tutStep:G.tutStep,
       activeAdventure:G.activeAdventure,rescue:rescue.group.visible?rescue.snapshot():G.adventures.herdRescue,
       rescueVisible:rescue.group.visible,
+      bell:bell?.group.visible?bell.snapshot():G.adventures.bellFord,bellVisible:!!bell?.group.visible,
       valley:valley?.group.visible?valley.snapshot():G.adventures.valleySong,valleyVisible:!!valley?.group.visible,
       trails:trails?.group.visible?trails.snapshot():G.adventures.starTrails,trailsVisible:!!trails?.group.visible,
       portrait:isDusk()?duskEpisode().portrait():null,
@@ -1910,7 +1962,7 @@ if((import.meta.env.DEV || __TEST_MODE__) && ['localhost','127.0.0.1'].includes(
     setInput:({x=0,y=0,gallop=false,jump=false})=>{IN.move.set(x,y);IN.gallop=gallop;IN.jump=jump;},
     cameraLook:()=>cam.manual=2,interact:doInteract,save:saveCheckpoint,
     finishCinematic:()=>cineT=(CINE.length+1)*4.65+1,
-    objects:()=>({alex:{x:alex.position.x,z:alex.position.z},apples:apples.map(a=>({x:a.userData.bx,z:a.userData.bz,taken:a.userData.taken})),quests:QUESTS.map(q=>({...q})),valley:{layout:VALLEY_LAYOUT},trails:{layout:TRAILS_LAYOUT},obstacles:activeObstacles().filter(o=>o.active!==false).map(o=>({...o})),rescue:{layout:RESCUE_LAYOUT}})
+    objects:()=>({alex:{x:alex.position.x,z:alex.position.z},apples:apples.map(a=>({x:a.userData.bx,z:a.userData.bz,taken:a.userData.taken})),quests:QUESTS.map(q=>({...q})),bell:{layout:BELL_LAYOUT},valley:{layout:VALLEY_LAYOUT},trails:{layout:TRAILS_LAYOUT},obstacles:activeObstacles().filter(o=>o.active!==false).map(o=>({...o})),rescue:{layout:RESCUE_LAYOUT}})
   };
 }
 
@@ -1985,12 +2037,20 @@ function renderChapters(){
   $('#btnTrails').classList.toggle('now',nightActive);
   $('#btnTrails span').textContent=nightDone?'Табун увидел твою звезду. Сыграть ещё раз.':night?'Вернуться к светящимся следам.':'Пять заданий под звёздами. Можно играть сразу.';
   $('#btnValleyTrails').textContent=nightDone?'Звёздная тропа · Ещё раз':night?'Продолжить Звёздную тропу':'Дальше · Звёздная тропа';
-  $('#btnContinue').classList.toggle('primary',continuing||nightResume);
-  $('#btnTrailsStart').classList.toggle('primary',!nightDone&&!continuing);
-  $('#btnValleyStart').classList.toggle('primary',nightDone&&!nightResume);
-  $('#startBtns').classList.toggle('many',unlocked&&!continuing&&!nightResume);
+  const ford=G.adventures.bellFord,fordActive=G.activeAdventure==='bell-ford';
+  const fordDone=ford?.stage==='complete'&&!ford.errands?.active,fordResume=fordActive&&!fordDone;
+  $('#btnBellStart').hidden=fordResume;
+  $('#btnBellStart span').textContent=fordDone?'У брода · Ещё раз':ford?'К броду · Продолжить':'Колокольчик у брода';
+  $('#btnBell').classList.toggle('done',fordDone);
+  $('#btnBell').classList.toggle('now',fordActive);
+  $('#btnBell span').textContent=bellPanel.chapter(ford);
+  $('#btnContinue').classList.toggle('primary',continuing||nightResume||fordResume);
+  $('#btnBellStart').classList.toggle('primary',!fordDone&&!continuing&&!nightResume);
+  $('#btnTrailsStart').classList.toggle('primary',fordDone&&!nightDone&&!continuing);
+  $('#btnValleyStart').classList.toggle('primary',fordDone&&nightDone&&!nightResume);
+  $('#startBtns').classList.toggle('many',unlocked || !!G.checkpoint || !!G.activeAdventure);
   $('#btnValleyStart span').textContent=song?.stage==='complete'?'Песня долины · Ещё раз':'Песня долины';
-  $('#btnContinue span').textContent=nightActive?(nightResume?'Звёздная тропа · Продолжить':'Гулять под звёздами'):G.activeAdventure==='valley-song'?(continuing?'Песня долины · Продолжить':'Гулять с табуном'):G.activeAdventure==='herd-rescue'?'Продолжить спасение':'Продолжить путь';
+  $('#btnContinue span').textContent=fordActive?(fordResume?'К броду · Продолжить':'К фонарю Рэя'):nightActive?(nightResume?'Звёздная тропа · Продолжить':'Гулять под звёздами'):G.activeAdventure==='valley-song'?(continuing?'Песня долины · Продолжить':'Гулять с табуном'):G.activeAdventure==='herd-rescue'?'Продолжить спасение':'Продолжить путь';
   $('#btnPlay span').textContent=G.activeAdventure&&G.checkpoint?'Вернуться к основной истории':G.checkpoint?'Начать сначала':'Дорога домой';
   const saved=G.adventures.herdRescue;
   $('#btnRescue').disabled=!unlocked;$('#btnRescueStart').hidden=!unlocked;
