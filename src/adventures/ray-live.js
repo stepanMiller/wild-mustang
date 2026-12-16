@@ -18,7 +18,7 @@ export function startRayVisit({getState, canOpen, start, freeze, resume}) {
   const $=id=>document.getElementById(id);
   const open=document.createElement('button');
   open.className='btn pe';open.id='rayTalk';open.type='button';
-  open.textContent='Спросить Рэя';open.hidden=true;
+  open.textContent='Спросить Рэя · ИИ';open.hidden=true;
   $('hud').append(open);
   const panel=document.createElement('div');
   panel.id='rayPanel';
@@ -32,7 +32,7 @@ export function startRayVisit({getState, canOpen, start, freeze, resume}) {
         <span>ДЛЯ ВЗРОСЛЫХ · WILDWORLD</span></div>
       <h2 id="rayName">Шериф Рэй</h2>
       <div id="rayIntro">
-        <p>В пути появится кнопка «Спросить Рэя». Выберите вопрос, и Рэй ответит по ходу истории.</p>
+        <p>Вверху появится кнопка «Спросить Рэя · ИИ». Выберите вопрос и прочитайте ответ. Перед тем как вернуть игру ребёнку, нажмите «Отключить ИИ».</p>
         <p class="rayNote">Ответы создаёт ИИ. В игру можно сохранить текст, который вы проверили. Он останется в журнале на этом устройстве. На сервер передаются только коды сцены и вопроса. Каждый вопрос расходует тестовый лимит.</p>
         <button type="button" class="btn wide primary" id="rayEnable">Включить и начать</button>
         <button type="button" class="btn wide" id="raySkip">Играть без ИИ</button>
