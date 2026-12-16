@@ -163,6 +163,15 @@ def main():
         if not re.fullmatch(r"[a-z0-9-]+", cue):
             raise ValueError(cue)
         take = row["take"]
+        if take["style"] in ("ray", "lev", "mira"):
+            if take["style"] == "mira":
+                left, right, mix = "ru_f1", "ru_f2", float(take["blendF1"])
+            else:
+                left, right, mix = "ru_m5", "ru_m1", float(take["blendM5"])
+            tts.voices[take["style"]] = {
+                k: mix * tts.voices[left][k] + (1 - mix) * tts.voices[right][k]
+                for k in ("style_ttl", "style_dp")
+            }
         audio = tts.speak(take)
         path = folder / (cue + ".mp3")
         row.update(finish(audio, take, path))

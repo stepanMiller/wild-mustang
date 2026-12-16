@@ -66,3 +66,11 @@ node_modules/
 dist/
 test-results/
 playwright-report/
+
+# Local secrets and authoring caches
+.env*
+!.env.example
+__pycache__/
+
+# Runtime-only accounting for the private test
+.wildworld/

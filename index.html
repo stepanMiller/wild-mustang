@@ -246,6 +246,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:32px;heigh
 @media(max-height:600px){#chapterTag{display:none;}#finish .panel{width:min(330px,44vw);padding:14px 18px;}#finish h2{font-size:26px;margin-bottom:8px;}#finish .sub{font-size:14px;margin-bottom:6px;}#finish .wide{min-height:48px;font-size:16px;}#finishDetails{margin-top:4px;}#tracker{width:190px;}}
 </style>
 <link rel="stylesheet" href="/src/valley.css">
+<link rel="stylesheet" href="/src/bell.css">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -286,6 +287,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:32px;heigh
       <button class="btn pe" id="btnAct">Подойти</button>
     </div>
 
+    <div id="bellChoices" role="group" aria-label="Выбери ответ" hidden></div>
     <div id="dialog"><b id="dlgWho">Алекс</b><p id="dlgText"></p></div>
   </div>
 
@@ -295,9 +297,10 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:32px;heigh
     <div id="startInner">
       <div id="chapterLine"><svg viewBox="0 0 70 25" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 22h65M5 21l16-14 6 6L38 2l22 20M15 12l6 2 3-3m6-1 9 3 3-5 6 3M56 4v9m-4-4h8"/></svg>Дикий мустанг</div>
       <h1 id="title">Ветер<em>прерий</em></h1>
-      <p id="tagline">В траве зажглись следы копыт.<br>Куда они ведут?</p>
+      <p id="tagline">У ручья звенит колокольчик.<br>Кто там прячется в камышах?</p>
       <div id="startBtns">
-        <button class="btn primary pe" id="btnTrailsStart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c1 7 3 9 10 10-7 1-9 3-10 10-1-7-3-9-10-10 7-1 9-3 10-10ZM4 3v4M2 5h4M20 17v4M18 19h4"/></svg><span>Звёздная тропа</span></button>
+        <button class="btn primary pe" id="btnBellStart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16c3-4 0-11 7-11s4 7 7 11l1 1H4zm5 4q2 3 4 0M12 3V2M3 5 1 8M21 5l2 3"/></svg><span>Колокольчик у брода</span></button>
+        <button class="btn pe" id="btnTrailsStart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c1 7 3 9 10 10-7 1-9 3-10 10-1-7-3-9-10-10 7-1 9-3 10-10ZM4 3v4M2 5h4M20 17v4M18 19h4"/></svg><span>Звёздная тропа</span></button>
         <button class="btn pe" id="btnValleyStart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 17V5l13-3v12M8 9l13-3"/><ellipse cx="5" cy="18" rx="3.4" ry="2.7"/><ellipse cx="17.7" cy="15" rx="3.4" ry="2.7"/></svg><span>Песня долины</span></button>
         <button class="btn pe" id="btnContinue" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l13 8-13 8Z"/></svg><span>Продолжить</span></button>
         <button class="btn pe" id="btnPlay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 19 9 6l4 7 3-5 6 11ZM6 12l3 1 2-2M16 3h1"/></svg><span>Дорога домой</span></button>
@@ -350,6 +353,12 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:32px;heigh
           <button type="button" class="btn pe" data-voice="story-cine-1-2" aria-pressed="false">Рассказчица</button>
           <button type="button" class="btn pe" data-voice="tutorial-move" aria-pressed="false">Подсказки</button>
         </div>
+        <h4 id="rayTitle">Шериф Рэй</h4>
+        <div class="cast-list" id="raySamples" aria-labelledby="rayTitle">
+          <button type="button" class="btn pe" data-voice="bell-intro" aria-pressed="false">Встреча</button>
+          <button type="button" class="btn pe" data-voice="bell-find" aria-pressed="false">Камыши</button>
+          <button type="button" class="btn pe" data-voice="bell-lamp" aria-pressed="false">Фонарь</button>
+        </div>
         <p id="voiceSample" aria-live="polite"></p>
       </section>
       <p class="voice-credit">Голоса синтезированы с помощью ИИ · TeraTTSv2 от TeraSpace</p>
@@ -395,6 +404,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:32px;heigh
 <button class="quest btn pe" data-chapter="2" disabled><div class="mk">2</div><div class="tx"><b>Брод у белых камней</b><span></span></div></button>
 <button class="quest btn pe" data-chapter="3" disabled><div class="mk">3</div><div class="tx"><b>Дорога к дальним горам</b><span></span></div></button>
       <p class="adventure-label">Приключения</p>
+      <button class="quest btn pe" id="btnBell"><div class="mk">✴</div><div class="tx"><b>Колокольчик у брода</b><span>Найди малышку по звону.</span></div></button>
       <button class="quest btn pe" id="btnTrails"><div class="mk">✧</div><div class="tx"><b>Звёздная тропа</b><span>Пять заданий под звёздами.</span></div></button>
       <button class="quest btn pe" id="btnValley"><div class="mk">♫</div><div class="tx"><b>Песня долины</b><span>Найди малыша и сыграй с ним песню.</span></div></button>
       <button class="quest btn pe" id="btnRescue" disabled><div class="mk">✦</div><div class="tx"><b>Спасти табун</b><span>Откроется после третьей главы.</span></div></button>
@@ -446,6 +456,19 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:32px;heigh
       <div class="finish-secondary">
         <button class="btn pe" id="btnValleyAgain">Ещё раз</button>
         <button class="btn pe" id="btnValleyMenu">В меню</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="screen" id="bellFinish">
+    <div class="panel">
+      <p class="adventure-label">Колокольчик у брода · 3 из 3</p>
+      <h2>Все дома!</h2>
+      <p class="sub"></p>
+      <button class="btn wide primary pe" id="btnBellRoam">Гулять с табуном</button>
+      <div class="finish-secondary">
+        <button class="btn pe" id="btnBellAgain">Ещё раз</button>
+        <button class="btn pe" id="btnBellMenu">В меню</button>
       </div>
     </div>
   </div>

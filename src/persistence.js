@@ -1,3 +1,4 @@
+import { validateBellSave } from './adventures/bell-state.js';
 import { validateRescueSave } from './adventures/rescue-state.js';
 
 import { validateTrailsSave } from './adventures/trails-state.js';
@@ -53,11 +54,13 @@ export function decodeSave(raw) {
     if (valley) valley.playTime = finite(data.adventures.valleySong.playTime)
       ? Math.max(0, data.adventures.valleySong.playTime) : 0;
     const trails = validateTrailsSave(data.adventures?.starTrails);
-    const activeAdventure = data.activeAdventure === 'star-trails' && trails ? 'star-trails'
+    const bell = validateBellSave(data.adventures?.bellFord);
+    const activeAdventure = data.activeAdventure === 'bell-ford' && bell ? 'bell-ford'
+      : data.activeAdventure === 'star-trails' && trails ? 'star-trails'
       : data.activeAdventure === 'valley-song' && valley ? 'valley-song'
       : data.activeAdventure === 'herd-rescue' && rescue ? 'herd-rescue' : null;
     return { version: SAVE_VERSION, checkpoint, completedChapters: completed,
-      activeAdventure, adventures: { herdRescue: rescue, valleySong: valley, starTrails: trails },
+      activeAdventure, adventures: { herdRescue: rescue, valleySong: valley, starTrails: trails, bellFord: bell },
       settings: data.settings && typeof data.settings === 'object' ? data.settings : {} };
   } catch { return null; }
 }

@@ -162,7 +162,7 @@ test('Voice previews work from the direct link and automatic tips are optional',
   await expect(page.locator('#loading')).toHaveCount(0,{timeout:20_000});
   await expect(page.locator('#settings')).toHaveClass(/on/);
   const samples=page.locator('[data-voice]');
-  await expect(samples).toHaveCount(4);
+  await expect(samples).toHaveCount(7);
   await expect(samples.first()).toBeInViewport({ratio:.95});
   await expect(page.locator('#btnCloseSettings')).toBeInViewport({ratio:.95});
   const played=page.waitForResponse(r=>r.ok() && r.url().endsWith('/voice/trails-tracks.mp3'));
@@ -172,6 +172,13 @@ test('Voice previews work from the direct link and automatic tips are optional',
   await samples.nth(1).click();
   await expect(samples.first()).toHaveAttribute('aria-pressed','false');
   await expect(page.locator('#voiceSample')).toContainText('Алекс');
+  for(const button of await page.locator('#raySamples [data-voice]').all()){
+    const id=await button.getAttribute('data-voice');
+    const served=page.waitForResponse(r=>r.ok()&&r.url().endsWith('/voice/'+id+'.mp3'));
+    await button.click();
+    await served;
+    await expect(page.locator('#voiceSample')).not.toBeEmpty();
+  }
   await page.locator('#tgGuide').click();
   await expect(page.locator('#tgGuide')).toHaveAttribute('aria-pressed','false');
   await closeSettings(page);

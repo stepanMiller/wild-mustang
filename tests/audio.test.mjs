@@ -261,7 +261,7 @@ test('no audio device and an absent AudioContext leave every operation safe', as
   assert.equal(await audio.playStep(), false);
   audio.pause(); audio.reset(); audio.setSettings({ voice: false }); audio.dispose();
   assert.equal(audio.status().ready, false);
-  assert.equal(Object.keys(AUDIO_ASSETS.voice).length, 98);
+  assert.equal(Object.keys(AUDIO_ASSETS.voice).length, 117);
 });
 
 test('original UI chimes share the effect mute and cancel scheduled notes on pause', async () => {

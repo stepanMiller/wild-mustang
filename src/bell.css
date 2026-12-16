@@ -1,0 +1,43 @@
+#startBtns {width:min(100%,365px)}
+#startBtns .btn.primary {font-size:clamp(16px,1.7vw,20px)}
+#hud.bell #btnAct::before {content:none}
+#hud.bell:not(.is-shot) #gauges .gauge:nth-child(2){display:block}
+#hud.bell #tracker {top:calc(var(--safe-t) + 150px)}
+#bellChoices {position:absolute;bottom:var(--safe-b);left:50%;transform:translateX(-50%);display:flex;gap:12px;z-index:2}
+#bellChoices[hidden] {display:none}
+#hud.bell #bellChoices button {min-height:62px;padding:10px 24px;font-size:clamp(16px,1.65vw,20px);white-space:nowrap;cursor:pointer;color:#fff1d4;background:#10223efa;border-radius:18px;border:1px solid #ffdf96}
+#hud.bell #bellChoices button:is([data-choice=yes],[data-choice=ford]) {background:linear-gradient(120deg,#ffeba9,#ffbc62);color:#32210e;font-weight:700;box-shadow:0 4px 14px #19142f52}
+#hud.bell #bellChoices button:hover {box-shadow:0 0 0 3px #fff6c79c}
+#hud.bell #bellChoices button.errand {color:#312011;background:linear-gradient(120deg,#ffeba9,#ffbc62);font-weight:700}
+#bellChoices svg {flex:none;width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+#hud.bell.has-replies #dialog {bottom:calc(var(--safe-b) + 74px)}
+#hud.bell #dialog {background:linear-gradient(110deg,#0a213eea,#172646ed);border:1px solid #ffe3a285;border-radius:18px}
+#hud.bell #dialog b {font:600 14px/1.15 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:.12em}
+#hud.bell.has-replies #direction {display:none}
+#bellFinish .btn.primary {background:linear-gradient(120deg,#ffeba9,#ffbc62)}
+#raySamples {grid-template-columns:repeat(3,1fr)}
+#rayTitle {color:#ffdc99;font-size:16px;margin:13px 0 7px}
+@media(max-height:730px){
+ #startBtns .btn.primary {padding-block:8px}
+ #startInner {padding-block:12px}
+}
+@media(max-height:610px){
+ #hud.bell #tracker {top:calc(var(--safe-t) + 108px)}
+ #hud.bell #bellChoices button {font-size:16px;padding:7px 14px;min-height:49px;gap:7px}
+ #bellChoices svg {width:24px;height:24px}
+ #hud.bell.has-replies #dialog {bottom:calc(var(--safe-b) + 58px);width:min(410px,56vw)}
+ #hud.bell.has-replies #dialog b {font-size:12px}
+ #startBtns .btn.primary {font-size:15px}
+}
+@media(max-height:460px){
+ #hud.bell #tracker {top:var(--safe-t)}
+ #hud.bell.has-replies #btnJump,#hud.bell.has-replies #btnGallop {visibility:hidden}
+ #hud.bell.has-replies #dialog {bottom:calc(var(--safe-b) + 56px);width:50vw;padding:6px 10px}
+ #hud.bell.has-replies #dialog p {font-size:13px}
+ #raySamples .btn {font-size:13px}
+ #startBtns {gap:5px;margin-top:7px}
+}
+@media(max-height:375px){
+ #startInner #title {display:none}
+ #startInner {padding-block:6px}
+}
