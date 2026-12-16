@@ -16,6 +16,8 @@ import { attachCharacters } from './characters/characters.js';
 import { decorateHeroFallback } from './characters/hero-appearance.js';
 import { createBell } from './adventures/bell.js';
 import { BELL_LAYOUT, BELL_TASKS } from './adventures/bell-state.js';
+import { addRayNote } from './adventures/ray-notes.js';
+import { startRayVisit } from './adventures/ray-live.js';
 import { createBellPanel } from './adventures/bell-panel.js';
 import { createTrails } from './adventures/trails.js';
 import { TRAILS_LAYOUT, TRAILS_TASKS } from './adventures/trails-state.js';
@@ -887,6 +889,7 @@ function renderLog(){
       ['Проследить за отрядом','Кавалеристы ловят лошадей и ведут их в загон.'],
       ['Открыть загон','Подойди к воротам и толкни засов.'],
       ['Вывести табун','Иди по золотым отметкам на тихую поляну.']];
+    if(G.phase==='bell')addRayNote(el,bell.snapshot());
     if(G.phase==='bell'&&bell.isComplete()){
       const {active,done}=bell.snapshot().errands;
       const jobs=[['shop','Пропавшая посылка'],['track','Следы у брода'],['ray','Огни на берегу']];
@@ -1386,6 +1389,7 @@ function onRescueEvent(event){
   }
 }
 function toMenu(){
+  endRayVisit?.();
   saveCheckpoint(); pauseGame(true); $('#hud').classList.remove('on');
   ['#pause','#map','#log','#settings','#finish','#rescueFinish','#valleyFinish','#trailsFinish','#bellFinish','#chapters'].forEach(id=>screen(id,false));
   screen('#start',true); $('#cine').classList.remove('on'); G.phase='menu';rescue.stop();stopValley();renderChapters();
@@ -2096,6 +2100,13 @@ setTimeout(revealGame,15000);
 loadSave();
 renderChapters();
 updateTracker();
+const endRayVisit=startRayVisit({
+  getState:()=>bell.snapshot(),canOpen:()=>G.phase==='bell'&&!G.paused,
+  start:()=>startValley(!!G.adventures.bellFord,false,true),
+  freeze:()=>{saveCheckpoint();pauseGame(true);},
+  resume:()=>{if(G.phase==='bell' && !document.hidden)pauseGame(false);
+    else if(document.hidden)screen('#pause',true);}
+});
 if(location.hash==='#voices'){
   screen('#settings',true);
   requestAnimationFrame(()=>{

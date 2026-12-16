@@ -1,0 +1,14 @@
+{
+  "name": "wildworld-ray",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@vercel/oidc": "3.8.10"
+  }
+}

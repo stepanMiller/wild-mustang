@@ -41,3 +41,50 @@
  #startInner #title {display:none}
  #startInner {padding-block:6px}
 }
+
+/* Optional adult invitation. The standard game creates none of these controls. */
+#rayTalk,#hud:not(.on) #rayTalk,#hud:not(.bell) #rayTalk{display:none}
+#rayPanel [hidden]{display:none!important}
+#hud.on.bell.ray-enabled #rayTalk:not([hidden]){
+ display:flex;position:absolute;top:var(--safe-t);left:50%;transform:translateX(-50%);
+ padding:10px 19px;min-height:46px;background:#14233df0;color:#ffe2a0;border:1px solid #ffd484;
+ font-size:clamp(15px,1.6vw,19px);border-radius:24px;white-space:nowrap;z-index:3
+}
+#hud.ray-enabled #chapterTag{display:none}
+#rayPanel{z-index:36;background:#080e224a;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+#rayPanel .panel{width:min(480px,92vw);padding:clamp(17px,3.5vw,32px);border:1px solid #ffcd7ea3;
+ background:linear-gradient(150deg,#203456fa,#101d35fc);border-radius:24px;text-align:left;color:#ffefd1}
+#rayPanel .rayLine{display:flex;gap:10px;align-items:center;color:#ffd084;letter-spacing:.13em;font-weight:650;font-size:12px}
+#rayPanel .rayLine svg{width:24px;height:24px}
+#rayPanel h2{font:400 clamp(29px,4vw,39px)/1.13 Georgia,serif;color:#fff0d3;margin:12px 0 14px}
+#rayPanel p{font-size:18px;line-height:1.45}
+#rayPanel .rayNote{font-size:14px;color:#c8d5e7;margin:14px 0 3px}
+#rayPanel .btn{display:flex;align-items:center;justify-content:center;font-size:16px;min-height:49px;height:auto;
+ border:1px solid #eac58a78;border-radius:15px;padding:11px 16px;line-height:1.25;background:#15233b;color:#ffecd0}
+#rayPanel .btn.primary{background:linear-gradient(110deg,#ffdf99,#ffb860);color:#2c1a0b;font-weight:bold}
+#rayPanel .btn:disabled{opacity:.55}
+#rayPanel .btn:focus-visible{outline:3px solid #ffdda0;outline-offset:2px}
+#raySpeech{border-left:2px solid #f6bd68;padding-left:14px;margin:0 0 19px}
+#raySource{display:block;color:#ffd289;font:600 12px/1.4 system-ui;letter-spacing:.08em;margin-bottom:6px}
+#rayOptions{display:grid;gap:8px}
+#rayPanel .rayFooter{display:flex;gap:9px;margin-top:16px}
+#rayPanel .rayFooter button{flex:1}
+@media(max-height:540px){
+ #rayPanel h2{font-size:24px;margin:5px 0 8px}
+ #rayPanel .panel{padding:14px 18px;max-height:94vh}
+ #rayPanel p{font-size:15px}
+ #rayPanel .btn{font-size:14px;min-height:44px;padding:7px}
+ #rayPanel .rayFooter,#rayPanel .btn.wide,#rayPanel .rayNote{margin-top:8px}
+ #rayOptions{grid-template-columns:1fr 1fr}
+ #raySpeech{margin-bottom:8px}
+}
+#rayPanel #rayPin:not([hidden]){width:100%;border-color:#9bd7c5;color:#bdf2dc;margin:0 0 13px}
+#questList .rayNoteCard{display:flex;gap:16px;align-items:center;padding:15px 18px;margin:0 0 16px;
+ background:linear-gradient(105deg,#192945,#12213a);color:#fff0d5;border:1px solid #ffd887a8;border-radius:18px;text-align:left}
+.rayNoteCard svg{flex:0 0 38px;width:38px;height:38px;color:#ffcf77}
+.rayNoteCard b{display:block;font:600 14px/1.3 system-ui;color:#ffcf77;letter-spacing:.03em;margin-bottom:4px}
+.rayNoteCard p{font-size:clamp(15px,1.65vw,19px);line-height:1.4;margin:0}
+@media(max-height:540px){
+ #questList .rayNoteCard{gap:10px;margin-bottom:10px;padding:10px 13px}
+ .rayNoteCard svg{width:30px;height:30px;flex-basis:30px}
+}
