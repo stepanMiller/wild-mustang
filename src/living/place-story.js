@@ -20,20 +20,26 @@ function deck(b,x,z,yaw,halfLength,halfWidth,lamps){
     // The crossing has a short span and a deck rising gently at the banks.
     // Ease the difference between the curved bed and the straight planks.
     const taper=Math.max(0,Math.abs(u)-.51);
-    const top=lamps?Math.max(1.49+taper*.47,bed):bed;
-    return [px,.094+up+top,pz];
+    // Cover the vertices where a cell diagonal and a plank intersect.
+    const crest=lamps?Math.max(bed,
+      groundY(hAt,px+.18*sin(yaw),pz+.18*cos(yaw)),
+      groundY(hAt,px-.18*sin(yaw),pz-.18*cos(yaw))):bed;
+    const top=lamps?Math.max(1.45+taper*.48,crest):bed;
+    return [px,.104+up+top,pz];
   };
   at();
   const n=Math.ceil(2*halfLength/.42);
   const du=2*halfLength/n;
   const slices=lamps?16:6,dv=2*halfWidth/slices;
+  const corners=new Float32Array(n*slices*4);
   for(let i=0;i<n;i++){
     const u=-halfLength+i*du,end=u+du-.021;
     for(let j=0;j<slices;j++){
       const v=-halfWidth+j*dv;
-      polygon(i%3===0?0xbd6d3e:i%3===1?0xd28448:0xd99255,
-        [path(u,v),path(end,v),path(end,v+dv),path(u,v+dv)]);
-      polygon(timber,[path(end,v),path(end,v,-.098),path(end,v+dv,-.098),path(end,v+dv)]);
+      const plank=[path(u,v),path(end,v),path(end,v+dv),path(u,v+dv)];
+      for(let corner=0;corner<4;corner++)corners[4*(i*slices+j)+corner]=plank[corner][1];
+      polygon(i%3===0?0xbd6d3e:i%3===1?0xd28448:0xd99255,plank);
+      polygon(timber,[plank[1],path(end,v,-.098),path(end,v+dv,-.098),plank[2]]);
     }
   }
   for(const s of sides){
@@ -41,6 +47,7 @@ function deck(b,x,z,yaw,halfLength,halfWidth,lamps){
     for(let i=0;i<n;i++){
       const u=-halfLength+i*du;
       pole(timber,path(u,v),path(u+du,v),.096,.096,4);
+      if(lamps)polygon(timber,[path(u,v),path(u+du,v),path(u+du,v,-.58),path(u,v,-.58)]);
     }
     if(!lamps)continue;
     for(const u of [-halfLength,halfLength]){
@@ -66,6 +73,21 @@ function deck(b,x,z,yaw,halfLength,halfWidth,lamps){
       pole(gold,rail(u,.078),rail(to,.078),.028,.028,5,true);
     }
   }
+  // A render-only height query. Interpolate the actual plank triangles
+  // under a hoof, and fade the board thickness at the transition to soil.
+  return (px,pz,ground)=>{
+    const u=(px-x)*cos(yaw)-(pz-z)*sin(yaw);
+    const v=(px-x)*sin(yaw)+(pz-z)*cos(yaw);
+    const margin=Math.min(halfLength-Math.abs(u),halfWidth-Math.abs(v));
+    if(margin<-.48)return ground;
+    const s=Math.max(0,Math.min(n,(u+halfLength)/du));
+    const t=Math.max(0,Math.min(slices,(v+halfWidth)/dv));
+    const i=Math.min(n-1,Math.floor(s)),j=Math.min(slices-1,Math.floor(t));
+    const a=Math.min(1,(s-i)*du/(du-.021)),d=t-j,m=(i*slices+j)*4;
+    const y=corners[m]*(1-Math.max(a,d))+corners[m+2]*Math.min(a,d)
+      +corners[m+1]*Math.max(0,a-d)+corners[m+3]*Math.max(0,d-a);
+    return ground+Math.max(0,y-ground)*Math.min(1,1+margin/.48);
+  };
 }
 
 function poppies(b,circle){
@@ -194,13 +216,20 @@ function wheel(b){
 export function storyPlaces(b){
   const {at,box,pole,hAt,polygon,flush,indexCount,riverX}=b;
   const turn=wheel(b);
-  const parts=[];
+  const parts=[],platforms=[];
   const add=(name,when,build)=>{
     at();
     const start=indexCount();
-    build();
-    parts.push({name,when,start,end:indexCount()});
+    const height=build();
+    parts.push({name,when,height,start,end:indexCount()});
   };
+  add('wire',(_,c)=>c.news===1||c.storm===1,()=>{
+    // The repaired telegraph runs to the siding, above the parked engine.
+    const start=hAt(50,25)+7.06,end=hAt(50,49)+7.06;
+    const cable=(s,f)=>[50+s*.83,start+(end-start)*f-3.18*f*(1-f),25+24*f];
+    for(const s of sides)for(let i=0;i<9;i++)
+      pole(timber,cable(s,i/9),cable(s,(i+1)/9),.031,.031,4);
+  });
   add('poppies',(_,c)=>c.water===1,()=>poppies(b,false));
   add('fortBar',(s,c)=>s.index===17&&c.gate===0,()=>jump(b,58,13.2,'bar'));
   add('signal',(_,c)=>c.gate===1,()=>{
@@ -211,6 +240,19 @@ export function storyPlaces(b){
       polygon(0x1fa681,[[x,8.09,0],[x+1.55*side,7.87,.22],[x,6.85,0]]);
       pole(gold,[x,8.08,0],[x,8.29,0],.143);
     }
+  });
+  add('chalk',(_,c)=>c.mail===0,()=>{
+    for(let i=0;i<8;i++){
+      const z=-29-1.4*i,x=-59+.33*sin(i);
+      at(x,hAt(x,z),z,i);
+      pole(ivory,[0,-.23,0],[0,.29,0],.43,.17,5);
+    }
+  });
+  add('switch',(_,c)=>c.mail===1,()=>{
+    at(41.3,hAt(41.3,52),52);
+    box(timber,0,.18,0,.56,.71,.62);
+    pole(gold,[0,.52,0],[.51,1.49,0],.091,.058,6);
+    box(0x269660,.51,1.57,0,.82,.36,.28);
   });
   add('ridgeStep',(s,c)=>s.index===31&&c.pass===0,()=>jump(b,-57,-43.8,'step'));
   add('ridgeDeck',(_,c)=>c.pass===1,()=>deck(b,-57,-54,-PI/2,5.1,1.31,false));
@@ -231,8 +273,39 @@ export function storyPlaces(b){
       for(const s of sides)pole(ivory,[s*2,y,z],[s*2.02,y,z],.18);
     }
   });
+  add('windows',(_,c)=>c.storm===0,()=>{
+    for(const x of [14.73,29.27])for(const z of [-32.35,-16.3,-10.4]){
+      at(x,hAt(x,z),z);
+      pole(timber,[0,-.27,0],[0,1.43,0],.084,.071,5);
+      pole(gold,[0,1.43,0],[0,1.95,0],.24,.27,5,true);
+      pole(red,[0,1.93,0],[0,2.13,0],.34,.07,5);
+    }
+  });
   add('fragment',s=>s.index===49,()=>jump(b,-57,-43.8,'fragment'));
   add('bridge',s=>s.index>=53,()=>deck(b,riverX?.(-6)??-10.8,-6,.71,2.16,3.85,true));
+  add('cart',(_,c)=>c.span===1,()=>{
+    at(44,hAt(44,62),62);
+    for(const s of sides)for(const q of sides)
+      pole(0x3c3a42,[s*.92,.72,q*1.39],[s*1.28,.72,q*1.39],.423,.423,8);
+    box(teal,0,1.1,0,2.76,.42,4.23);
+    for(let j=-2;j<=2;j++){
+      box(board,j*.42,1.55,0,.403,.48,4.67);
+      box(j%2?ivory:timber,j*.42,1.55,2.347,.21,.27,.02);
+    }
+  });
+  add('bellSignal',(_,c)=>c.test===1,()=>{
+    at(-3,hAt(-3,-3),-3,-1.94);
+    box(teal,.19,1.52,.12,.73,.86,.34);
+    for(let j=0;j<2;j++)pole(j?gold:ivory,[.19,1.34+j*.34,.29],[.19,1.34+j*.34,.41],.127,.127,7,true);
+  });
+  add('whistle',(_,c)=>c.call===1,()=>{
+    at(44,hAt(44,37)+5.19,34);
+    for(const side of sides){
+      pole(gold,[side*.72,-.7,0],[side*.72,.71,0],.125,.114,6);
+      pole(gold,[side*.72,.72,-.12],[side*.72,.72,.66],.079,.286,8);
+      pole(timber,[side*.72,.72,.66],[side*.72,.72,.68],.245,.245,8);
+    }
+  });
   add('carvingRock',(_,c)=>c.gift===0,()=>carving(b,-51,-50,0));
   add('carvingTown',(_,c)=>c.gift===1,()=>carving(b,28.6,-16.5,-PI*.59));
   add('parade',s=>s.chapter===10||s.ending==='town',()=>parade(b));
@@ -242,7 +315,12 @@ export function storyPlaces(b){
   const index=mesh.geometry.index,source=index.array.slice();
   const empty={};
   let previous=-1;
-  return (t,state=empty)=>{
+  function heightAt(x,z){
+    let y=hAt(x,z);
+    for(const platform of platforms)y=platform(x,z,y);
+    return y;
+  }
+  function update(t,state=empty){
     const choices=state.choices||empty;
     turn(t,choices.wheel);
     let mask=0;
@@ -250,11 +328,13 @@ export function storyPlaces(b){
     if(mask===previous)return;
     previous=mask;
     const shown=[];
+    platforms.length=0;
     let count=0;
     for(let i=0;i<parts.length;i++){
       if(!(mask&(1<<i)))continue;
       const part=parts[i];
       shown.push(part.name);
+      if(part.height)platforms.push(part.height);
       index.array.set(source.subarray(part.start,part.end),count);
       count+=part.end-part.start;
     }
@@ -262,5 +342,6 @@ export function storyPlaces(b){
     mesh.visible=count>0;
     index.needsUpdate=true;
     mesh.geometry.setDrawRange(0,count);
-  };
+  }
+  return {update,heightAt};
 }

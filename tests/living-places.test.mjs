@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {createPlaces} from '../src/living/places.js';
+import {steps} from '../src/living/book.js';
 
 const hAt=(x,z)=>12+.12*x+.15*z+Math.sin(x/3);
 const scene=new THREE.Scene();
-const {obstacles,group,update}=createPlaces({THREE,scene,hAt,riverX:()=>-10,riverWidth:()=>5});
+const {obstacles,group,update,heightAt}=createPlaces({THREE,scene,hAt,riverX:()=>-10,riverWidth:()=>5});
 const get=name=>group.getObjectByName(name);
 
 test('seven districts share one removable group with bounded mesh and triangle counts',()=>{
@@ -100,4 +101,39 @@ test('world remembers the bridge, alternative deliveries, gift and ending withou
   assert.equal(art.visible,false);
   assert.equal(wheel.visible,false);
   assert.equal(art.geometry.drawRange.count,0);
+});
+
+test('every decision in the campaign has a visible consequence in the world',()=>{
+  const p={x:22,z:-32},art=get('StoryPlaces');
+  const observed=(choice,index)=>{
+    update(33,p,{index:index+1,chapter:1+Math.floor(index/7),choices:{[steps[index].id]:choice}});
+    const wheel=get('LevsWheel');
+    return [art.userData.shown,wheel.visible?wheel.position.toArray():null];
+  };
+  for(const [index,step] of steps.entries()){
+    if(step.kind==='choice')assert.notDeepEqual(observed(0,index),observed(1,index),step.id);
+  }
+});
+
+test('each jump in the script has matching geometry, including both conditional branches',()=>{
+  const p={x:58,z:12},art=get('StoryPlaces');
+  for(const [index,step] of steps.entries())for(const choice of [0,1]){
+    const active=step.fork?step.routes[choice]:step;
+    update(33,p,{index,choices:step.fork?{[step.fork]:choice}:{}});
+    const visible=art.userData.shown.some(name=>['fragment','ridgeStep','fortBar'].includes(name));
+    assert.equal(visible,active.kind==='jump',active.title);
+  }
+});
+
+test('visible decks lift feet only where a built span covers the old walkable ground',()=>{
+  const p={x:-10,z:-6};
+  update(21,p,{index:52,choices:{pass:0}});
+  assert.equal(heightAt(-10,-6),hAt(-10,-6));
+  assert.equal(heightAt(-57,-54),hAt(-57,-54));
+  update(22,p,{index:53,choices:{pass:1}});
+  assert.ok(heightAt(-10,-6)>hAt(-10,-6));
+  assert.ok(heightAt(-57,-54)>hAt(-57,-54));
+  assert.equal(heightAt(-25,-6),hAt(-25,-6));
+  update(23,p,{index:0,choices:{}});
+  assert.equal(heightAt(-10,-6),hAt(-10,-6));
 });

@@ -20,17 +20,17 @@ export function createPlaces({THREE:T,scene,hAt,riverX,riverWidth}){
   meadow(kit);canyon(kit);
   const blades=ford(kit),spray=spring(kit);
   paths(kit,obstacles);
-  const remember=storyPlaces(kit);
+  const story=storyPlaces(kit);
   kit.finish();
   const flowers=group.getObjectByName('Wildflowers');
   function update(t,player,state){
     steam(t,player);
-    remember(t,state);
+    story.update(t,state);
     spray(t);
     blades(t);
     flowers.visible=Math.hypot(player.x+48,player.z-12)<104;
   }
   update(0,{x:22,z:-32});
   scene.add(group);
-  return {group,obstacles,update};
+  return {group,obstacles,update,heightAt:story.heightAt};
 }
