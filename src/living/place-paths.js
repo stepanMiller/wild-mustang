@@ -1,0 +1,93 @@
+const routes=[
+  // Junctions stay on the axes of the fort gates. The two river crossings
+  // coincide with the shallow fords in game.js, at z = -6 and z = 60.
+  [7,[[22,-40],[22,-22],[22,-5]]],
+  [5,[[4,-22],[22,-22],[41,-22]]],
+  [3.8,[[41,-22],[55,-20],[58,-14],[58,12],[58,31],[54,44],[34,45]]],
+  [3.3,[[22,-5],[23,4],[34,12],[58,12],[76,12]]],
+  [3.6,[[34,12],[35,21],[34,29],[34,45],[32,52],[22,60],[3,60],[-13,60],[-22,55],[-39,49]]],
+  [3.6,[[4,-22],[2,-16],[1,-6],[-10,-6],[-28,-6],[-39,4],[-48,12]]],
+  [3,[[-48,12],[-45,23],[-39,34],[-39,49]]],
+  [2.75,[[-28,-6],[-33,-15],[-47,-21],[-57,-28],[-57,-45],[-57,-62],[-62,-72]]],
+  [2.5,[[-48,12],[-55,3],[-56,-13],[-57,-28]]],
+  [2.7,[[27,36],[34,36],[40,32]]],
+  [2.2,[[-39,49],[-34,51],[-30,55]]],
+];
+
+function signs(b){
+  const {at,box,pole,polygon,label,hAt,flush}=b;
+  // Facing the rider, each painted arrow points along the local horizontal.
+  for(const [x,z,yaw,left,right] of [
+    [3,-18,.21,'БРОД','ГОРОД'],[37,15,Math.PI,'ФОРТ','ВОКЗАЛ'],
+    [-31,-9,Math.PI*.5,'ДОЛИНА','АРКА'],[-43,25,Math.PI*.5,'РОЩА','ДОЛИНА'],
+    [29,59,Math.PI,'ВОКЗАЛ','РОЩА'],[-53,-26,-Math.PI*.5,'АРКА','ДОЛИНА']
+  ]){
+    at(x,hAt(x,z),z,yaw);
+    pole(0x653f36,[0,-.55,0],[0,3.31,0],.139,.117);
+    pole(0xffc052,[0,3.28,0],[0,3.58,0],.182,.08,7,true);
+    for(const s of [-1,1]){
+      const y=2.36+.45*s, color=s<0?0x90392f:0x276168;
+      box(color,s*.45,y,0,3.38,.84,.24);
+      polygon(color,[[s*2.13,y+.59,.123],[s*2.13,y-.59,.123],[s*2.73,y,.123]]);
+      for(const back of [false,true])label(s<0?left:right,s*.45,y,.137,3.04,.73,back);
+    }
+  }
+  flush('Wayposts');
+}
+
+export function paths(b,obstacles){
+  signs(b);
+  if(typeof document==='undefined')return;
+  const {T,hAt,group,rand}=b;
+  // The overlay shares all its vertices with the central 64 x 64 terrain
+  // cells. Wheel ruts and shadows follow hills without thousands of decals.
+  const size=168,segments=64;
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=1024;
+  const c=canvas.getContext('2d');
+  c.translate(512,512);c.scale(1024/size,1024/size);
+  c.lineJoin='round';c.lineCap='round';
+  for(const [w,points] of routes){
+    for(const [width,ink] of [[1.54,'#a373462b'],[1.36,'#c68a5444'],[1.14,'#c98a566b'],[.91,'#e0aa69a6']]){
+      c.beginPath();c.moveTo(...points[0]);
+      for(let j=1;j<points.length-1;j++){
+        const [x,z]=points[j],next=points[j+1];
+        c.quadraticCurveTo(x,z,(x+next[0])*.5,(z+next[1])*.5);
+      }
+      c.lineTo(...points[points.length-1]);
+      c.lineWidth=w*width;c.strokeStyle=ink;c.stroke();
+    }
+    c.lineWidth=w*.67;c.strokeStyle='#84543d47';c.stroke();
+    c.lineWidth=w*.5;c.strokeStyle='#efbf8159';c.stroke();
+  }
+  // Dust and crushed stone are clipped to the tracks.
+  c.globalCompositeOperation='source-atop';
+  for(let i=0;i<26000;i++){
+    c.fillStyle=i%2?'#74383023':'#ffedb935';
+    c.fillRect(rand()*size-size*.5,rand()*size-size*.5,.22+rand()*.4,.12+rand()*.21);
+  }
+  c.globalCompositeOperation='source-over';
+  const shadow=c.createRadialGradient(0,0,0,0,0,1);
+  shadow.addColorStop(0,'#27172da6');shadow.addColorStop(.53,'#41253c6e');shadow.addColorStop(1,'#42263500');
+  c.fillStyle=shadow;
+  function contact(x,z,w,h){
+    c.save();c.translate(x,z);c.scale(w,h);
+    c.fillRect(-1,-1,2,2);c.restore();
+  }
+  for(const {x,z,r} of obstacles)contact(x+r*.18,z-r*.23,2.17*r,2.12*r);
+  for(const x of [15.9,28.1]){
+    for(const z of [-36,-7])contact(x,z,.63,.88);
+  }
+  for(const x of [15.35,28.65]){
+    for(const z of [-27,-10.35])contact(x,z,.48,.65);
+  }
+  contact(44,35,2.77,10.11);
+  contact(-30,59,7,6.4);
+  const map=new T.CanvasTexture(canvas);map.encoding=T.sRGBEncoding;map.anisotropy=4;
+  const geo=new T.PlaneGeometry(size,size,segments,segments);geo.rotateX(-Math.PI/2);
+  const pos=geo.attributes.position;
+  for(let i=0;i<pos.count;i++)pos.setY(i,hAt(pos.getX(i),pos.getZ(i)));
+  const mesh=new T.Mesh(geo,new T.MeshBasicMaterial({map,transparent:true,depthWrite:false,
+    polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2,alphaTest:.02,toneMapped:false}));
+  mesh.name='DirtTrails';mesh.renderOrder=-1;group.add(mesh);
+}

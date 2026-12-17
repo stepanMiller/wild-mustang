@@ -29,8 +29,11 @@ import { createHerdRescue } from './adventures/herd-rescue.js';
 import { RESCUE_LAYOUT } from './adventures/rescue-state.js';
 import { CHAPTERS, createStoryEnvironment } from './story/index.js';
 import { readSave, writeSave, validateCheckpoint } from './persistence.js';
+import {createLivingWorld} from './living/world.js';
+import {readLiving} from './living/state.js';
 (function(){
 'use strict';
+let living;
 const $ = s => document.querySelector(s);
 applyIcons();
 const clamp = (v,a,b) => v<a?a:(v>b?b:v);
@@ -269,6 +272,7 @@ function activeLayout(){
   return G.phase==='bell'?BELL_LAYOUT:G.phase==='trails'?TRAILS_LAYOUT:G.phase==='valley'?VALLEY_LAYOUT:G.phase==='rescue'?RESCUE_LAYOUT:CHAPTERS[G.chapter];
 }
 function activeObstacles(){
+  if(G.phase==='living')return living.obstacles;
   return isDusk()?valleyObstacles:G.phase==='rescue'?rescueObstacles:obstacles;
 }
 function refreshGrass(px,pz){
@@ -285,7 +289,9 @@ function refreshGrass(px,pz){
       const t=clamp(((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz || 1),0,1);
       routeDistance=Math.min(routeDistance,Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz));
     }
-    const hide = y < WATER_Y+0.25 || routeDistance<2;
+    const street=G.phase==='living'&&((Math.abs(x-22)<16&&Math.abs(z+22)<22)||
+      (Math.abs(x-58)<15&&Math.abs(z-12)<16)||(Math.abs(x-34)<24&&Math.abs(z-45)<12));
+    const hide = y < WATER_Y+0.25 || routeDistance<2 || street;
     const short=routeDistance<4 || Math.hypot(x-px,z-pz)<4;
     _p.set(x, y, z); _e.set(0,b.r,0); _q.setFromEuler(_e);
     _s.set(b.s, hide?0.01:b.s*(short?.25:.68)*(0.8+0.35*Math.sin(x*0.4+z*0.3)), b.s);
@@ -473,11 +479,12 @@ const originalBranches = branchGroup.children.slice();
 
 /* --- препятствия: брёвна, камни, деревья --- */
 const obstacles = [], cameraCanopies = [];
+const sharedProps=new THREE.Group();scene.add(sharedProps);
 function addLog(x,z,rot){
   const y = hAt(x,z);
   const l = cyl(0.55,0.5,5.4,M.wood);
   l.rotation.set(Math.PI/2, rot||0, 0); l.position.set(x,y+0.5,z);
-  scene.add(l); obstacles.push({x,z,r:1.5,top:y+1.1});
+  sharedProps.add(l); obstacles.push({x,z,r:1.5,top:y+1.1});
 }
 // Shared wooded-valley props. Keep the random stream and obstacle coordinates
 // stable for existing checkpoints while batching all crowns, trunks and rocks.
@@ -547,7 +554,7 @@ for(const [geometry,pieces] of propBatches){
     mesh.setMatrixAt(i,matrix);
     mesh.setColorAt(i,tint.setHex(hex).convertSRGBToLinear());
   });
-  scene.add(mesh);
+  sharedProps.add(mesh);
 }
 propBatches.clear();
 
@@ -965,6 +972,7 @@ function nearestAction(){
   return null;
 }
 function doInteract(){
+  if(G.phase==='living')return living.act();
   if(G.paused || questCooldown>0) return;
   const action=nearestAction();
   if(action) action.fn();
@@ -1174,6 +1182,7 @@ function persist(){
   $('#btnContinue').disabled=!G.checkpoint && !G.activeAdventure;
 }
 function saveCheckpoint(){
+  if(G.phase==='living')return living.save();
   if(isDusk() && duskEpisode()?.group.visible){
     const frame=duskEpisode().snapshot();
     if(!frame)return;
@@ -1414,9 +1423,10 @@ function clearInput(){
   joyKnob.style.transform='translate(0,0)'; joyBase.classList.remove('active');
   joyBase.style.left=''; joyBase.style.top=''; joyBase.style.bottom='';
 }
-window.addEventListener('blur',()=>{ if(!G.paused && G.phase!=='menu'){saveCheckpoint();pauseGame(true);screen('#pause',true);} clearInput(); });
+window.addEventListener('blur',()=>{ if(G.phase==='living')return living.blur(); if(!G.paused && G.phase!=='menu'){saveCheckpoint();pauseGame(true);screen('#pause',true);} clearInput(); });
 document.addEventListener('visibilitychange',()=>{
   if(!document.hidden) return;
+  if(G.phase==='living')return living.blur();
   saveCheckpoint();
   if(!G.paused && G.phase!=='menu'){pauseGame(true);screen('#pause',true);}
   clearInput();
@@ -1525,6 +1535,14 @@ function animate(){
   // Slow rendering must not slow the walk to the ford. Limit catch-up after
   // a suspended tab, and keep each collision/physics step at most 50 ms.
   const elapsed=Math.min(clock.getDelta(),0.4);
+  // The conversation and puzzle are HTML on top of a still shot.
+  if(G.phase==='living'&&G.paused){
+    const modal=document.getElementById('lwModal');
+    const panel=modal?.firstElementChild;
+    if(panel && panel===animate.lastPanel && animate.width===innerWidth && animate.height===innerHeight && animate.hold++>2)return;
+    if(panel!==animate.lastPanel||animate.width!==innerWidth||animate.height!==innerHeight)animate.hold=0;
+    animate.lastPanel=panel;animate.width=innerWidth;animate.height=innerHeight;
+  }else animate.lastPanel=null;
   if(G.phase==='menu' && renderer.info.render.frame>0)return;
   const dt=G.paused && G.phase!=='menu'?0:elapsed;
   const steps=Math.max(1,Math.ceil(dt/0.05));
@@ -1568,12 +1586,14 @@ function updateWorld(dt){
   const galloping=IN.gallop || keys['ShiftLeft'] || keys['ShiftRight'];
   const mag = clamp(Math.hypot(mvx,mvy),0,1);
 
-  const canMove = !G.paused && ['tutorial','meet','quests','epilogue','rescue','valley','trails','bell'].includes(G.phase);
+  const canMove = !G.paused && ['tutorial','meet','quests','epilogue','rescue','valley','trails','bell','living'].includes(G.phase);
   const collisionObjects=activeObstacles();
 
   /* --- скорость и направление --- */
   let target = 0;
-  if(canMove && mag>0.12){
+  const guided=G.phase==='living'&&canMove?living.steer(dt,mag):null;
+  if(guided!==null)target=guided;
+  else if(canMove && mag>0.12){
     const wantGallop = (galloping || (S.easy && mag>0.92)) && G.stamina>1;
     target = wantGallop ? 12.0 : (mag>0.62 ? 6.0 : 3.0*mag/0.62);
     if(G.phase==='valley' && valley.stage==='trust' && Math.hypot(P.x-VALLEY_LAYOUT.foal[0],P.z-VALLEY_LAYOUT.foal[1])<12) target=Math.min(target,3.5);
@@ -1599,7 +1619,7 @@ function updateWorld(dt){
   if(canMove && S.easy && P.grounded && P.speed>5){
     for(const o of collisionObjects){
       if(o.active===false)continue;
-      if(isDusk() && duskEpisode().obstacles.includes(o))continue;
+      if(G.phase==='living'||isDusk() && duskEpisode().obstacles.includes(o))continue;
       const fx = P.x + Math.sin(P.heading)*3.2, fz = P.z + Math.cos(P.heading)*3.2;
       if(Math.hypot(fx-o.x, fz-o.z) < o.r+0.6){ P.vy=G.jumpPower; P.grounded=false; SFX.jump(); break; }
     }
@@ -1615,7 +1635,7 @@ function updateWorld(dt){
       const d = Math.hypot(nx-o.x, nz-o.z);
       if(d < o.r+1.1 && P.y < o.top){
         // A grazing touch should slide around an arch, even at a slow walk.
-        if(isDusk() && duskEpisode().obstacles.includes(o) && d>.001){
+        if((G.phase==='living'||isDusk() && duskEpisode().obstacles.includes(o)) && d>.001){
           const radius=(o.r+1.101)/d;
           nx=o.x+(nx-o.x)*radius; nz=o.z+(nz-o.z)*radius;
         } else { blocked=true; break; }
@@ -1760,6 +1780,7 @@ function updateWorld(dt){
 
   /* --- вода --- */
   water.position.y = WATER_Y + Math.sin(windU.value*0.9)*0.035;
+  if(G.phase==='living')living.update(dt);
 
   /* --- камера --- */
   if(G.phase==='menu') cam.yaw += dt*0.055;
@@ -1803,6 +1824,7 @@ function updateWorld(dt){
   camera.position.copy(constrainCameraPosition(cam.look,camera.position,hAt,cameraBlocks));
   camera.lookAt(cam.look);
 
+  if(G.phase==='living')return companionFrame;
   /* --- прогресс сценария --- */
   if(G.phase==='rescue' && !G.paused){
     rescue.update(dt,P);rescueSaveTimer+=dt;
@@ -1876,6 +1898,13 @@ function updateWorld(dt){
 }
 
 function updateFrame(dt,companionFrame){
+  if(G.phase==='living'){
+    beacon.visible=false;
+    living.frame(dt);
+    if(P.grounded)horse.position.y=Math.max(P.y,living.heightAt(P.x,P.z));
+    cast.update(dt,{speed:P.speed,grounded:P.grounded,phase:G.phase,gesture:!P.speed?'sniff':undefined});
+    contactShadows.update();return;
+  }
   if(isDusk() && G.paused && $(duskFinish()).classList.contains('on'))return;
   A.setEnvironment({chapter:G.chapter,creek:clamp(1-Math.abs(P.x-riverX(P.z))/26,0,1),movement:clamp(P.speed/12,0,1)});
   if(!G.paused && S.voice)speech.tick(dt);
@@ -1964,7 +1993,7 @@ if((import.meta.env.DEV || __TEST_MODE__) && ['localhost','127.0.0.1'].includes(
       action:nearestAction()?.label,render:{calls:renderer.info.render.calls,triangles:renderer.info.render.triangles},settings:{...S}}),
     teleport:resetTo,target:questTarget,terrain:hAt,
     setInput:({x=0,y=0,gallop=false,jump=false})=>{IN.move.set(x,y);IN.gallop=gallop;IN.jump=jump;},
-    cameraLook:()=>cam.manual=2,interact:doInteract,save:saveCheckpoint,
+    living:()=>living?.snapshot(),cameraLook:()=>cam.manual=2,interact:doInteract,save:saveCheckpoint,
     finishCinematic:()=>cineT=(CINE.length+1)*4.65+1,
     objects:()=>({alex:{x:alex.position.x,z:alex.position.z},apples:apples.map(a=>({x:a.userData.bx,z:a.userData.bz,taken:a.userData.taken})),quests:QUESTS.map(q=>({...q})),bell:{layout:BELL_LAYOUT},valley:{layout:VALLEY_LAYOUT},trails:{layout:TRAILS_LAYOUT},obstacles:activeObstacles().filter(o=>o.active!==false).map(o=>({...o})),rescue:{layout:RESCUE_LAYOUT}})
   };
@@ -2097,7 +2126,35 @@ function revealGame(){
 cast.ready.then(revealGame);
 // If the network stalls, the original playable models remain available.
 setTimeout(revealGame,15000);
+function livingLabel(){
+  const s=readLiving(storage);
+  $('#btnLiving small').textContent=s.ending?'Свободная прогулка':s.index?'Продолжить · Глава '+s.chapter:'Новая история · 10 глав';
+}
+function leaveLiving(){
+  living.stop();
+  $('#hud').classList.remove('living','lw-reading');
+  sharedProps.visible=true;
+  G.phase='menu';toMenu();livingLabel();
+}
+$('#btnLiving').onclick=()=>{
+  if(G.phase!=='menu')return;
+  pauseGame(true);rescue.stop();stopValley();
+  configureChapter(1);resetWorld();
+  living??=createLivingWorld({THREE,scene,hAt,riverX,riverWidth,player:P,settings:S,legacy:G,storage,
+    hemi,sun,camera,cam,skyUniforms,windU,makeHorse,resetTo,asset:path=>import.meta.env.BASE_URL+path,
+    setPause:value=>{G.paused=value;clearInput();$('#hud').classList.toggle('lw-reading',value);},
+    leave:leaveLiving,jump:()=>{IN.jump=true;}});
+  G.phase='living';
+  cameraBlocks.splice(0,cameraBlocks.length,...living.obstacles);
+  sharedProps.visible=storyWorld.groups.root.visible=herdTrail.visible=false;
+  alex.visible=foal.visible=herd.visible=branchGroup.visible=false;
+  apples.forEach(a=>a.visible=false);
+  screen('#start',false);$('#hud').classList.add('on','living');
+  $('#btnSkipTutorial').hidden=true;joyLayout();
+  living.start();refreshGrass(P.x,P.z);
+};
 loadSave();
+livingLabel();
 renderChapters();
 updateTracker();
 const endRayVisit=startRayVisit({

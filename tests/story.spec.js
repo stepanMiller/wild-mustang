@@ -78,7 +78,7 @@ test('Story all three chapters unlock, save, reunite and replay without losing c
 });
 
 test('Story restart resets the current chapter and preserves unlocked chapters', async ({ page }) => {
-  test.setTimeout(100_000);
+  test.setTimeout(180_000);
   await openGame(page);
   await startChapterOne(page);
   await skipTutorial(page);

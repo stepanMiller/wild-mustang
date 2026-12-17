@@ -247,6 +247,9 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:32px;heigh
 </style>
 <link rel="stylesheet" href="/src/valley.css">
 <link rel="stylesheet" href="/src/bell.css">
+<link rel="stylesheet" href="/src/living/world.css">
+<link rel="stylesheet" href="/src/living/puzzles.css">
+<link rel="stylesheet" href="/src/living/atlas.css">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -295,11 +298,12 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:32px;heigh
   <div class="screen on" id="start">
     <div id="startVeil"></div>
     <div id="startInner">
-      <div id="chapterLine"><svg viewBox="0 0 70 25" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 22h65M5 21l16-14 6 6L38 2l22 20M15 12l6 2 3-3m6-1 9 3 3-5 6 3M56 4v9m-4-4h8"/></svg>Дикий мустанг</div>
+      <div id="chapterLine"><svg viewBox="0 0 70 25" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 22h65M5 21l16-14 6 6L38 2l22 20M15 12l6 2 3-3m6-1 9 3 3-5 6 3M56 4v9m-4-4h8"/></svg>Дикий мустанг · 2.0</div>
       <h1 id="title">Ветер<em>прерий</em></h1>
-      <p id="tagline">У ручья звенит колокольчик.<br>Кто там прячется в камышах?</p>
+      <p id="tagline">Вдалеке гудит первый поезд.<br>Успеет ли табун перейти реку?</p>
       <div id="startBtns">
-        <button class="btn primary pe" id="btnBellStart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16c3-4 0-11 7-11s4 7 7 11l1 1H4zm5 4q2 3 4 0M12 3V2M3 5 1 8M21 5l2 3"/></svg><span>Колокольчик у брода</span></button>
+        <button class="btn primary pe" id="btnLiving"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l4-4-3-4 6-2 3-5 2 4 4 1v4l2 4-2 2-5-3-1 3 1 4H5zM16 9h.2"/></svg><span>Путь на запад<small>Новая история · 10 глав</small></span><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+        <button class="btn pe" id="btnBellStart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16c3-4 0-11 7-11s4 7 7 11l1 1H4zm5 4q2 3 4 0M12 3V2M3 5 1 8M21 5l2 3"/></svg><span>Колокольчик у брода</span></button>
         <button class="btn pe" id="btnTrailsStart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c1 7 3 9 10 10-7 1-9 3-10 10-1-7-3-9-10-10 7-1 9-3 10-10ZM4 3v4M2 5h4M20 17v4M18 19h4"/></svg><span>Звёздная тропа</span></button>
         <button class="btn pe" id="btnValleyStart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 17V5l13-3v12M8 9l13-3"/><ellipse cx="5" cy="18" rx="3.4" ry="2.7"/><ellipse cx="17.7" cy="15" rx="3.4" ry="2.7"/></svg><span>Песня долины</span></button>
         <button class="btn pe" id="btnContinue" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l13 8-13 8Z"/></svg><span>Продолжить</span></button>

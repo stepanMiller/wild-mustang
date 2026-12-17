@@ -12,6 +12,9 @@ import unicodedata
 import numpy as np
 import onnxruntime as ort
 
+# Voice authoring needs only verified local files, never usage reporting.
+ort.disable_telemetry_events()
+
 SOURCE_RATE = 44100
 MASTER_RATE = 24000
 PCM = ["-f", "f32le", "-ac", "1", "-ar", str(MASTER_RATE)]
