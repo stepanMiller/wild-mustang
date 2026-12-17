@@ -17,20 +17,16 @@ function deck(b,x,z,yaw,halfLength,halfWidth,lamps){
   const path=(u,v,up=0)=>{
     const px=x+u*cos(yaw)+v*sin(yaw),pz=z-u*sin(yaw)+v*cos(yaw);
     const bed=groundY(hAt,px,pz);
-    // The crossing has a short span and a deck rising gently at the banks.
-    // Ease the difference between the curved bed and the straight planks.
-    const taper=Math.max(0,Math.abs(u)-.51);
-    // Cover the vertices where a cell diagonal and a plank intersect.
-    const crest=lamps?Math.max(bed,
-      groundY(hAt,px+.18*sin(yaw),pz+.18*cos(yaw)),
-      groundY(hAt,px-.18*sin(yaw),pz-.18*cos(yaw))):bed;
-    const top=lamps?Math.max(1.45+taper*.48,crest):bed;
+    // A level central span, with the bank ends pitched up the grade.
+    // The top clears the original triangle mesh under the entire plank.
+    const taper=Math.max(0,Math.abs(u)-.82);
+    const top=lamps?Math.max(1.96+taper*.515,bed):bed;
     return [px,.104+up+top,pz];
   };
   at();
   const n=Math.ceil(2*halfLength/.42);
   const du=2*halfLength/n;
-  const slices=lamps?16:6,dv=2*halfWidth/slices;
+  const slices=lamps?8:6,dv=2*halfWidth/slices;
   const corners=new Float32Array(n*slices*4);
   for(let i=0;i<n;i++){
     const u=-halfLength+i*du,end=u+du-.021;
@@ -39,7 +35,21 @@ function deck(b,x,z,yaw,halfLength,halfWidth,lamps){
       const plank=[path(u,v),path(end,v),path(end,v+dv),path(u,v+dv)];
       for(let corner=0;corner<4;corner++)corners[4*(i*slices+j)+corner]=plank[corner][1];
       polygon(i%3===0?0xbd6d3e:i%3===1?0xd28448:0xd99255,plank);
-      polygon(timber,[plank[1],path(end,v,-.098),path(end,v+dv,-.098),plank[2]]);
+      const drop=lamps&&i===n-1?-1.16:-.15;
+      polygon(timber,[plank[1],path(end,v,drop),path(end,v+dv,drop),plank[2]]);
+      if(lamps&&i===0)polygon(timber,[plank[0],path(u,v,-1.16),path(u,v+dv,-1.16),plank[3]]);
+    }
+  }
+  if(lamps)for(const s of sides){
+    const u=halfLength*s;
+    const lip=v=>{
+      const p=path(u+.73*s,v);
+      p[1]=groundY(hAt,p[0],p[2])+.046;
+      return p;
+    };
+    for(let j=0;j<slices;j++){
+      const v=-halfWidth+j*dv;
+      polygon(board,[path(u,v),path(u,v+dv),lip(v+dv),lip(v)]);
     }
   }
   for(const s of sides){
@@ -47,26 +57,26 @@ function deck(b,x,z,yaw,halfLength,halfWidth,lamps){
     for(let i=0;i<n;i++){
       const u=-halfLength+i*du;
       pole(timber,path(u,v),path(u+du,v),.096,.096,4);
-      if(lamps)polygon(timber,[path(u,v),path(u+du,v),path(u+du,v,-.58),path(u,v,-.58)]);
+      if(lamps)polygon(timber,[path(u,v),path(u+du,v),path(u+du,v,-.79),path(u,v,-.79)]);
     }
     if(!lamps)continue;
     for(const u of [-halfLength,halfLength]){
-      pole(timber,path(u,v,-.86),path(u,v,1.68),.192,.153,6);
-      pole(gold,path(u,v,1.62),path(u,v,1.76),.24,.26);
-      pole(ivory,path(u,v,1.76),path(u,v,2.22),.19,.25,6,true);
-      pole(teal,path(u,v,2.22),path(u,v,2.56),.37,.053);
-      pole(gold,path(u,v,2.53),path(u,v,2.73),.105,.04);
+      pole(timber,path(u,v,-1.13),path(u,v,.58),.175,.131,6);
+      pole(gold,path(u,v,.54),path(u,v,.64),.184,.206);
+      pole(ivory,path(u,v,.64),path(u,v,.96),.147,.182,6,true);
+      pole(teal,path(u,v,.96),path(u,v,1.16),.243,.046);
+      pole(gold,path(u,v,1.15),path(u,v,1.25),.081,.028);
     }
     // A continuous brass handhold and carved spindles. These stay low
     // enough for a clear view of the river from the saddle.
     const rim=halfLength-.32,rail=(u,h)=>{
       const p=path(u,v);
-      p[1]=2.43+.41*(u/rim)**2+h;
+      p[1]=2.89+.43*(u/rim)**2+h;
       return p;
     };
     for(let i=0;i<=10;i++){
       const u=-rim+2*rim*i/10;
-      pole(i%2?timber:teal,path(u,v,-.14),rail(u,0),.063,.072,5);
+      pole(i%2?timber:teal,path(u,v,-.06),rail(u,0),.063,.072,5);
       if(i===10)continue;
       const to=u+2*rim/10;
       pole(board,rail(u,0),rail(to,0),.094,.094,6);
@@ -79,14 +89,14 @@ function deck(b,x,z,yaw,halfLength,halfWidth,lamps){
     const u=(px-x)*cos(yaw)-(pz-z)*sin(yaw);
     const v=(px-x)*sin(yaw)+(pz-z)*cos(yaw);
     const margin=Math.min(halfLength-Math.abs(u),halfWidth-Math.abs(v));
-    if(margin<-.48)return ground;
+    if(margin<-.85)return ground;
     const s=Math.max(0,Math.min(n,(u+halfLength)/du));
     const t=Math.max(0,Math.min(slices,(v+halfWidth)/dv));
     const i=Math.min(n-1,Math.floor(s)),j=Math.min(slices-1,Math.floor(t));
     const a=Math.min(1,(s-i)*du/(du-.021)),d=t-j,m=(i*slices+j)*4;
     const y=corners[m]*(1-Math.max(a,d))+corners[m+2]*Math.min(a,d)
       +corners[m+1]*Math.max(0,a-d)+corners[m+3]*Math.max(0,d-a);
-    return ground+Math.max(0,y-ground)*Math.min(1,1+margin/.48);
+    return ground+Math.max(0,y-ground)*Math.min(1,1+margin/.85);
   };
 }
 

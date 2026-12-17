@@ -4,6 +4,7 @@ import { build } from 'esbuild';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { basename, extname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { CLIPS } from '../src/living/sound.js';
 import { AUDIO_ASSETS } from '../src/audio.js';
 import { SCORE_ASSETS } from '../src/valley-score.js';
 
@@ -23,7 +24,7 @@ function dataURL(path) {
   return 'data:' + mime + ';base64,' + data;
 }
 const sound = [...Object.values(AUDIO_ASSETS), SCORE_ASSETS].flatMap(collection => Object.values(collection));
-const files = [...sound, 'assets/characters/horse.glb', 'assets/valley-sky.webp'];
+const files = [...sound, ...Object.values(CLIPS).map(c=>c.path), 'assets/characters/horse.glb', 'assets/valley-sky.webp'];
 const payload = Object.fromEntries(files.map(path => [path, encoded(path)]));
 
 // Only materialize a clip once, on first request. Blob URLs allow range requests
@@ -50,6 +51,7 @@ const edits = {
   'characters.js': [[/^const MODEL_URL = .*;/m, "const MODEL_URL = offlineAsset('assets/characters/horse.glb');"]],
   'audio.js': [[/^  const url = path => .+;/m, '  const url = offlineAsset;']],
   'game.js': [
+    [/asset:path=>import\.meta\.env\.BASE_URL\+path/, 'asset:offlineAsset'],
     [/import\.meta\.env\.BASE_URL\s*\+\s*'assets\/valley-sky\.webp'/, "offlineAsset('assets/valley-sky.webp')"],
     [/import\.meta\.env\.BASE_URL\s*\+\s*AUDIO_ASSETS\.voice\[id\]/g, 'offlineAsset(AUDIO_ASSETS.voice[id])'],
   ],
