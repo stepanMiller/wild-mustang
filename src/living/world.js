@@ -210,7 +210,7 @@ export function createLivingWorld(env){
     if(portrait){
       const [x,z]=cast.position(portrait);
       const u=(x+p.x)/2,v=(z+p.z)/2;
-      const yaw=atan2(x-p.x,z-p.z)+Math.PI/2;
+      const yaw=atan2(x-p.x,z-p.z)+(mode==='story'&&s.ending==='rail'?-1:1)*Math.PI/2;
       const dist=max(7.75,hypot(p.x-x,p.z-z)*1.12,9/camera.aspect);
       // Prefer clear ground on the side of the pair, then look over a shoulder.
       let cx,cz,best=Infinity;
@@ -231,7 +231,7 @@ export function createLivingWorld(env){
         const dx=actor.position.x-u,dz=actor.position.z-v;
         const front=(dx*(cx-u)+dz*(cz-v))/dist;
         const lateral=abs((dx*(cz-v)-dz*(cx-u))/dist);
-        if(front>-.85&&lateral<dist*.74)actor.visible=false;
+        if((front>-.85&&lateral<dist*.74)||(mode==='story'&&front>-6&&s.ending!=='wild'&&lateral<dist))actor.visible=false;
       }
       camera.position.set(cx,max(hAt(cx,cz)+1.8,h+2.55),cz);
       camera.lookAt(u,h+.98,v);
@@ -271,6 +271,14 @@ export function createLivingWorld(env){
     if(race&&distance(p,cast.position(t.actor))>5){
       shutter();cast.stage(spot(t.actor,2.85,1.4,'meet',p.heading));
     }
+    // Finish the last stride on level ground, clear of the near bank.
+    // Avoid freezing the horse nose-down on a steep river slope in a reverse shot.
+    if(t.place==='river'){
+      shutter();
+      p.heading=.7;
+      resetTo(-11.4,-7);
+      cast.stage({id:t.actor,x:-8.8,z:-4.15,heading:.7+Math.PI,mode:'meet'});
+    }
     const met=steps.slice(0,s.index).some((_,i)=>task(s,i)?.actor===t.actor);
     const clip=t.clip||(!met&&t.actor!=='bell'&&CLIPS[t.actor]?t.actor:null);
     const caption=clip&&CLIPS[clip];
@@ -299,8 +307,13 @@ export function createLivingWorld(env){
   function finale(){
     const end=endings[s.ending];
     shutter();const [x,z]=locations[end.place];
-    p.heading=0;resetTo(x,z-2);
-    focus=[spot(end.actor,2.6,1.4),spot('dawn',-3.3,2),spot('bell',-1.1,4.4)];
+    const rail=s.ending==='rail';
+    p.heading=rail?.49:.6;
+    resetTo(rail?34:x,rail?39:z-2);
+    const guest=spot(end.actor,0,3.9);
+    guest.heading=p.heading+Math.PI;
+    focus=[guest,spot('dawn',-4.6,-1.2),spot('bell',-4.2,3.1)];
+    if(rail)focus=[guest];
     cast.stage(focus);sound.update('finale');sound.play(end.clip);
     panel('story','<small>Твой финал  ·  '+s.album.length+' из 3</small><h2>'+end.title+'</h2>'+
       (settings.subs?'<p class="spoken">'+CLIPS[end.clip].text+'</p>':'')+'<p>'+end.text+'</p><footer>'+button('roam','Скакать дальше',true)+button('book','Дневник')+'</footer>',end.actor);
