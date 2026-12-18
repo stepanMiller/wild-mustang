@@ -29,7 +29,10 @@ export const DAYLIGHT_DOME = `
     float bearing = atan(ray.x, ray.z) * .31830989 + .37 + drift;
     float elevation = asin(clamp(ray.y, -1.0, 1.0));
     float latitude = .058 + elevation * 1.17;
-    vec3 sky = texture2D(plate, vec2(bearing, clamp(latitude,.005,.994))).rgb;
+    // Fold before sampling: across atan's branch cut the sampler otherwise
+    // sees a two-texture jump and selects a blurry mip down the entire sky.
+    float u = 1. - abs(mod(bearing, 2.) - 1.);
+    vec3 sky = texture2D(plate, vec2(u, clamp(latitude,.005,.994))).rgb;
     return mix(sky, vec3(.22,.38,.55), smoothstep(.74,1.22,elevation));
   }
 `;

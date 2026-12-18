@@ -13,6 +13,27 @@ export function ridingStride(speed, requested, grade, headingError, dt) {
   return speed + limit(target - speed, -rate * dt, rate * dt);
 }
 
+// Integrate a short run with a longer braking phase. The last stride ends
+// exactly at the family, independent of how the browser splits the frames.
+export function reunionStride(distance, elapsed) {
+  if (distance <= 0) return { progress: 1, speed: 0 };
+  const launch = .55, brake = .85;
+  const cruise = Math.max(0, distance / 10 - (launch + brake) / 2);
+  const peak = distance / (cruise + (launch + brake) / 2);
+  const time = Math.max(0, elapsed);
+  const left = launch + cruise + brake - time;
+  if (left <= 0) return { progress: 1, speed: 0 };
+  if (time < launch) {
+    const speed = peak * time / launch;
+    return { progress: .5 * speed * time / distance, speed };
+  }
+  if (left < brake) {
+    const speed = peak * left / brake;
+    return { progress: 1 - .5 * speed * left / distance, speed };
+  }
+  return { progress: (time - launch / 2) * peak / distance, speed: peak };
+}
+
 export function steerOnGround(heading, yawRate, desired, speed, dt) {
   const error = Math.atan2(Math.sin(desired-heading), Math.cos(desired-heading));
   const turnLimit = 3.8 - 2.18 * Math.min(1, speed / 12);

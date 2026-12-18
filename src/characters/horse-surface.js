@@ -154,6 +154,13 @@ export function buildBody(surface, parts) {
     const hip = Math.exp(-((z + 1.22) ** 2 / .32 + (y - 2.85) ** 2 / .29));
     const girth = Math.exp(-((z - .72) ** 2 / .10 + (y - 2.48) ** 2 / .23));
     p.x *= 1 + .13 * hip - .065 * girth;
+    // A foal has less mass over the shoulder and a shallower barrel.
+    // Keep the carpus, hock, hoof plane and the neck seam on the source rig.
+    if (foal) {
+      const barrel = smooth((y-1.6)/.54) * smooth((3.38-y)/.56) * smooth((2.05-Math.abs(z))/.68);
+      p.x *= 1 - .12 * barrel;
+      p.y += .13 * barrel * smooth((2.75-y)/.58);
+    }
     p.y += .062 * hip + .065 * Math.exp(-((z + .65) ** 2 / .28 + (y - 2.08) ** 2 / .08));
     p.z += .14 * chest;
     p.x *= 1 - .16 * smooth((z - 2.065) / .31);

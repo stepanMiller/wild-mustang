@@ -72,6 +72,7 @@ test('Reunion finds the role-marked parent, places the child nearby, brings Alex
   assert.deepEqual(formation.hero,{x:97,y:f.hAt(97,-94),z:-94});
   const parent=formation.herd.find(target=>target.actor===formation.parent);
   const separation=Math.hypot(parent.x-formation.foal.x,parent.z-formation.foal.z);
+  assert.ok(formation.foal.z>parent.z,'The foal stays on the camera side of the parent');
   assert.ok(separation>1.9&&separation<3,'parent and child share a clear side-by-side composition');
   assert.ok(Math.hypot(formation.alex.x-97,formation.alex.z+94)<4,'Alex joins the reunion rather than waving from the previous quest');
   assert.equal(frame.gestures.alex,undefined,'walk toward the tableau before waving');

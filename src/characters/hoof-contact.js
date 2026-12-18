@@ -46,6 +46,8 @@ export function supportHooves(T, actor, visual, skin, groundHeight) {
         articulated: links.every(link => link.bone), lift: 0, raised: false});
     }
   }
+  // Reuse the four skinned samples for contact shadows. Keep bones out of userData.
+  const footprints = soles.map(sole => (sole.footprint = { x: 0, z: 0, weight: 0 }));
   const toe = new T.Vector3(), heel = new T.Vector3(), offset = new T.Vector3();
   const inverseBasis = new T.Matrix3(), up = new T.Vector3();
   function restore() {
@@ -68,6 +70,8 @@ export function supportHooves(T, actor, visual, skin, groundHeight) {
         skin.boneTransform(sole.heel, heel).applyMatrix4(skin.matrixWorld);
         const hf = groundHeight(toe.x,toe.z), hb = groundHeight(heel.x,heel.z);
         sole.clearance = Math.min(toe.y-hf,heel.y-hb);
+        sole.footprint.x = (toe.x + heel.x)*.5;
+        sole.footprint.z = (toe.z + heel.z)*.5;
         // Fit the change of support plane, independent of the animated stride
         // height. This preserves swing, lift and gallop suspension.
         sole.grade = .5*(hf-plane(toe) + hb-plane(heel));
@@ -75,8 +79,8 @@ export function supportHooves(T, actor, visual, skin, groundHeight) {
         highest = Math.max(highest,sole.grade);
         for (const contact of contacts) {
           if (contact.side === sole.side && contact.front === sole.front) {
-            contact.x = (toe.x + heel.x)*.5;
-            contact.z = (toe.z + heel.z)*.5;
+            contact.x = sole.footprint.x;
+            contact.z = sole.footprint.z;
           }
         }
       }
@@ -123,7 +127,13 @@ export function supportHooves(T, actor, visual, skin, groundHeight) {
     } else {
       for (const sole of soles) sole.lift = 0;
     }
-    visual.position.y = T.MathUtils.lerp(visual.position.y, bodyTarget, 1-Math.exp(-dt*20));
+    const previous = visual.position.y;
+    visual.position.y = T.MathUtils.lerp(previous, bodyTarget, 1-Math.exp(-dt*20));
+    const shift = (visual.position.y - previous) * visual.matrixWorld.elements[5];
+    for (const sole of soles) {
+      const gap = sole.clearance + sole.lift + shift;
+      sole.footprint.weight = grounded ? 1 - T.MathUtils.smoothstep(gap, .02, .26) : 0;
+    }
   }
-  return {restore, update};
+  return {restore, update, footprints};
 }

@@ -249,11 +249,15 @@ test('hoof strikes follow the four soles across a cycle and stop in the air', as
       assert.equal(contacts.length, 4, gait);
       assert.equal(new Set(contacts).size, 4, gait);
     }
+    const support = horse.userData.hoofSupport;
+    assert.equal(support.length,4);
+    assert.ok(support.every(p => Number.isFinite(p.x+p.z) && p.weight>=0 && p.weight<=1));
     assert.ok(actor.root.position.y > .02 && actor.root.position.y <= .19);
     assert.deepEqual(horse.position.toArray(), [0,0,0]);
     for (let i=0;i<120;i++) {
       cast.update(.016,{speed:9.2,grounded:false});
       assert.equal(horse.userData.hoofContacts.length,0);
+      assert.ok(support.every(p => p.weight===0));
     }
     assert.ok(Math.abs(actor.root.position.y)<.001);
   } finally { cast.dispose(); }
@@ -281,6 +285,7 @@ test('all four soles meet an extreme cross-bank while the body remains upright',
       horse.quaternion.setFromUnitVectors(up,new THREE.Vector3(-lean,1,0).normalize());
       for (let i=0;i<120;i++) cast.update(1/60,{grounded:true,speed:0});
       horse.updateMatrixWorld(true);
+      assert.ok(horse.userData.hoofSupport.every(p => p.weight>.9));
       for (const indices of feet) {
         const clearance = Math.min(...indices.map(i=>{
           skin.boneTransform(i,sole).applyMatrix4(skin.matrixWorld);

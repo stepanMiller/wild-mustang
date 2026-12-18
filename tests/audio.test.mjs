@@ -1,6 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AUDIO_ASSETS, createAdventureAudio } from '../src/audio.js';
+import { hoofPan, hoofStroke } from '../src/audio-foley.js';
+
+test('hoof and splash placement follows the viewer around the same hoof', () => {
+  const strike = (rightX, rightZ) => hoofStroke('water', 6, {
+    side: 1, front: true, pan: hoofPan(.4, 1.2, rightX, rightZ),
+  }, 1);
+  const rear = strike(-1, 0), front = strike(1, 0);
+  assert.ok(rear.pan < 0);
+  assert.equal(front.pan, -rear.pan);
+  assert.equal(front.gain, rear.gain);
+  assert.equal(strike(0, -1).pan, -.32);
+  assert.equal(hoofPan(0, 1.2, 1, 0), 0);
+});
 
 const settle = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
 const deferred = () => {

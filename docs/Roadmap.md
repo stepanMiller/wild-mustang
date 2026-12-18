@@ -143,5 +143,7 @@ Physical iPad Safari, hardware FPS, independent child comprehension and 10–15-
 - [x] Base the candidate on the ten-chapter 2.0 campaign at `fa657456`, retaining its serialized story and settings formats.
 - [x] Replace the illustrated title screen with the animated in-engine horse. Update the playable cast, gait contacts, balance, daylight, grass, creek, town buildings, sound and touch interface.
 - [x] Package the new local textures with the offline game. Support the existing local Wi-Fi launcher for iPad review.
+- [x] Complete all six chapter 3 objectives by touchscreen from the unlocked chapter picker, wait for «Мы дома», walk with the herd and check the saved epilogue. See [QA](QA.md).
+- [x] Frame Alex, the foal and parent together, ease the last strides and clear stale objectives during the cinematic and family walk. Keep the four hoof shadows in the existing instanced draw and pan the strikes with the camera.
 - [ ] Record sustained FPS, thermal behaviour, speaker balance and touch comfort on a physical iPad in Safari.
 - [ ] Obtain owner approval for publication.

@@ -6,8 +6,53 @@ import { coniferWhorlGeometry, crownGeometry, willowSprayGeometry, foliageMateri
 export const SCENERY_PALETTES = {
   1: { stone:0xe2d2ac, shade:0xa8947c, bark:0x70503b, leaf:0x849353, leafLight:0xaab56b, flowers:0xd5bb73, trail:0xc6ad74 },
   2: { stone:0xe8e0c9, shade:0xb4b3a0, bark:0x6b5544, leaf:0x78956b, leafLight:0xa7ba79, flowers:0xb09ec4, trail:0xd6c898 },
-  3: { stone:0xa7afb4, shade:0x75868e, bark:0x665344, leaf:0x43675d, leafLight:0x698779, flowers:0xe7c888, trail:0xc9b58b }
+  3: { stone:0xb99372, shade:0x866555, bark:0x665344, leaf:0x43675d, leafLight:0x698779, flowers:0xe7c888, trail:0xc9b58b }
 };
+
+// Uneven ledges share one profile at two resolutions. Bake the strata into
+// vertex colours so grazing light reveals the ledges without another shader.
+function sandstone(THREE, ridge) {
+  const sides = ridge ? 17 : 9;
+  const layers = ridge
+    ? [[-1,.98,.45],[-.42,.92,.67],[-.12,.76,.86],[.03,.68,.66],[.09,.71,.99],
+       [.29,.61,.87],[.36,.55,.68],[.42,.58,.97],[.69,.51,.85],[.78,.44,.72],[.83,.46,1],[.96,.34,1.1]]
+    : [[-1,.62,.44],[-.3,1,.64],[.23,.93,.85],[.54,.72,.78],[.64,.74,1],[.88,.48,1.08]];
+  const positions = [], colors = [], indices = [], uv = [];
+  for (const [j,[height,width,light]] of layers.entries()) {
+    for (let i=0; i<sides; i++) {
+      const a=i*2*Math.PI/sides;
+      const fold=.12*Math.sin(3*a)+.07*Math.cos(5*a)+.045*Math.cos(a*7+j*.5);
+      const r=width*(1+fold);
+      positions.push(r*Math.cos(a)+height*.09, height+.075*Math.sin(a*2+height)+.04*Math.sin(5*a), r*Math.sin(a));
+      const value=light*(.92+fold*.7);
+      colors.push(value,value*(.93+.07*light),value*(.85+.15*light));
+      if (j) {
+        const k=j*sides+i, n=j*sides+(i+1)%sides;
+        indices.push(k-sides,k,n, k-sides,n,n-sides);
+      }
+    }
+  }
+  const cap=positions.length/3;
+  positions.push(.09,1,0, 0,-1.05,0);
+  colors.push(1,1,1, .4,.35,.31);
+  for (let i=0;i<sides;i++) {
+    const j=(i+1)%sides;
+    indices.push(cap,cap-sides+j,cap-sides+i, cap+1,i,j);
+  }
+  const geometry=new THREE.BufferGeometry();
+  // A slanted grain projection keeps the cap and the sides continuous.
+  const scale = ridge ? 2.8 : .82;
+  for(let i=0;i<positions.length;i+=3) {
+    const x=positions[i],y=positions[i+1],z=positions[i+2];
+    uv.push((x+.63*z)*scale,(y-.28*z+.2*x)*scale);
+  }
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
 
 export function createStoryEnvironment(THREE, scene, hAt, creek) {
   const root = new THREE.Group();
@@ -25,7 +70,8 @@ export function createStoryEnvironment(THREE, scene, hAt, creek) {
   const leafGeo = crownGeometry(), willowGeo=willowSprayGeometry();
   const coneGeo = coniferWhorlGeometry();
   const foliage=foliageMaterial(), needles=foliageMaterial('pine');
-  const peakGeo = new THREE.ConeGeometry(1,1,5);
+  const peakGeo = sandstone(THREE,true), boulderGeo = sandstone(THREE,false);
+  const sandstoneMat = new THREE.MeshLambertMaterial({ vertexColors:true, map:prairieMap(THREE,'trail') });
   const reedGeo = new THREE.CylinderGeometry(.028,.045,1,4);
   const fruitGeo = new THREE.SphereGeometry(.24,7,5);
   const postSignGeo = new THREE.TorusGeometry(.35,.065,5,11,Math.PI*1.5);
@@ -101,7 +147,10 @@ export function createStoryEnvironment(THREE, scene, hAt, creek) {
     });
   }
   function stone(group,x,z,size=1,color=SCENERY_PALETTES[group.userData.chapter].stone) {
-    staticPiece(group,rockGeo,color,x,hAt(x,z)+size*.28,z,size*1.14,size*.70,size*.84,.14,Math.sin(x*1.8+z)*2,.1);
+    const mountain = group.userData.chapter===3;
+    staticPiece(group,mountain?boulderGeo:rockGeo,color,x,hAt(x,z)+size*.28,z,
+      size*1.14,size*.70,size*.84,.14,Math.sin(x*1.8+z)*2,.1,mountain?sandstoneMat:natural);
+    if(mountain) shadePatches[3].push({x,z,radius:size*1.42});
   }
   function movingStone(group,x,z,size=.75) {
     const item=mesh(rockGeo,white,x,hAt(x,z)+size*.28,z,size*1.14,size*.70,size*.84);
@@ -364,9 +413,9 @@ export function createStoryEnvironment(THREE, scene, hAt, creek) {
   }
   // Irregular distant crags retain the east-ridge frame beyond playable bounds.
   for(let i=0;i<5;i++){
-    const x=114+i*8,z=-89-i*6,color=i%2?SCENERY_PALETTES[3].shade:SCENERY_PALETTES[3].stone;
-    staticPiece(c3,peakGeo,color,x,15+i%3*3,z,14,22+i%3*9,16,0,i*.71,0);
-    staticPiece(c3,rockGeo,color,x-3,11+i%3*2,z+7,12,15+i%3*3,10,.12,i*.63,.18);
+    const x=127+i*8,z=-89-i*6,color=i%2?SCENERY_PALETTES[3].shade:SCENERY_PALETTES[3].stone;
+    staticPiece(c3,peakGeo,color,x,13+i%3*3,z,14,13+i%3*5,16,0,i*.71,0,sandstoneMat);
+    staticPiece(c3,boulderGeo,color,x-3,11+i%3*2,z+7,12,15+i%3*3,10,.12,i*.63,.18,sandstoneMat);
   }
   for(const [x,z,size] of [[82,11,1.26],[86,10,.8],[92,-1,.92],
     [115,-107,1.42],[121,-110,.98],[111,-116,1.15],[82,-112,1.27],[78,-114,.82]])pine(c3,x,z,size,Math.round(x*z));
@@ -381,7 +430,7 @@ export function createStoryEnvironment(THREE, scene, hAt, creek) {
     restRipples.forEach(item=>{item.userData.active=false;item.material.opacity=0;});setQuest(0);
   }
   function setQuest(index) {
-    questIndex=Math.max(0,Number(index)||0);
+    questIndex=Number.isInteger(index) ? index : -1;
     landmarks[chapterId].forEach((marker,i)=>{marker.visible=i===questIndex;});
   }
   function applyEffect(effect,progress=Infinity) {

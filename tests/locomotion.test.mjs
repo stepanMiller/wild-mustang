@@ -1,6 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ridingStride, steerOnGround, balanceHorse, grazingContact} from '../src/locomotion.js';
+import {reunionStride, ridingStride, steerOnGround, balanceHorse, grazingContact} from '../src/locomotion.js';
+
+test('reunion accelerates, gathers and stops at the same point at every frame rate', () => {
+  for (const distance of [3, 16, 20, 24]) {
+    for (const hz of [24, 60, 120]) {
+      let previous = reunionStride(distance, 0);
+      assert.deepEqual(previous, { progress: 0, speed: 0 });
+      for (let frame = 1; frame <= 4*hz; frame++) {
+        const next = reunionStride(distance, frame/hz);
+        assert.ok(next.progress >= previous.progress && next.progress <= 1);
+        assert.ok(next.speed >= 0 && next.speed <= 10.001);
+        assert.ok(Math.abs(next.speed - previous.speed) <= 19/hz);
+        previous = next;
+      }
+      assert.deepEqual(previous, { progress: 1, speed: 0 });
+    }
+  }
+});
 
 test('flat run-up and braking cover the same distance at different simulation rates', () => {
   function run(dt) {

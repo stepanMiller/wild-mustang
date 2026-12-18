@@ -7,6 +7,12 @@ const surfaces = {
   hard:   ['horse-surface-hall', [[0,.075],[.103,.081],[.212,.087]]]
 };
 
+// Project the strike relative to the horse onto the camera's right axis.
+// Keep the centre open for dialogue, even for a long stride in a side view.
+export function hoofPan(dx, dz, rightX, rightZ) {
+  return Math.max(-.32, Math.min(.32, .31 * (dx * rightX + dz * rightZ)));
+}
+
 export function hoofStroke(surface, speed, contact, index) {
   const [id, strikes] = (surface==='water' ? surfaces.sand : surfaces[surface]) || surfaces.ground;
   const [offset, duration] = strikes[index % strikes.length];
@@ -17,7 +23,7 @@ export function hoofStroke(surface, speed, contact, index) {
     id, offset, duration,
     gain: (.31 + .23 * motion) * (.45 + .55 * force),
     rate: (contact?.front ? 1.04 : .96) + .039*Math.sin(2.4*index),
-    pan: .16 * side
+    pan: contact?.pan ?? .16 * side
   };
 }
 

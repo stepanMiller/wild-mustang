@@ -98,6 +98,7 @@ function buildHorse(THREE, actor, gltf, role, index, groundHeight) {
   const hoofContacts = role === 'hero' ? [] : null;
   if (hoofContacts) actor.userData.hoofContacts = hoofContacts;
   const settle = hoofContacts && groundHeight ? supportHooves(THREE, actor, visual, skin, groundHeight) : null;
+  if (settle) actor.userData.hoofSupport = settle.footprints;
   const strideSpeed = { Walk: 2.02, Trot: 3.12, Gallop: 9.2 };
 
   function play(name, fade = 0.22, once = false) {
@@ -216,6 +217,7 @@ function buildHorse(THREE, actor, gltf, role, index, groundHeight) {
       });
       delete actor.userData.riggedVisual;
       if (hoofContacts) delete actor.userData.hoofContacts;
+      if (settle) delete actor.userData.hoofSupport;
     }
   };
 }

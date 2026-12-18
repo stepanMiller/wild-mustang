@@ -1,5 +1,6 @@
+import { hoofPan } from './audio-foley.js';
 import { createHoofEffects } from './hoof-effects.js';
-import { ridingStride, steerOnGround, balanceHorse, grazingContact, ridingUp } from './locomotion.js';
+import { ridingStride, reunionStride, steerOnGround, balanceHorse, grazingContact, ridingUp } from './locomotion.js';
 import { createCreek, creekHeight } from './creek.js';
 import { isDirtTrail } from './living/place-paths.js';
 import { crownGeometry, grassTuftGeometry, foliageMaterial, movingPrairiePatches, prairieGroves, prairiePatches } from './prairie-plants.js';
@@ -660,6 +661,8 @@ function markFoot(contact, speed=P.speed){
   const onDeck=G.phase==='living' && ground-terrainSurface(x,z)>.12;
   const wet=!onDeck && ground<surfaceY && Math.abs(x-riverX(z))<riverWidth(z);
   const surface=onDeck?'hard':wet?'water':hoofSurface(x,z);
+  const view=camera.matrixWorld.elements;
+  contact.pan=hoofPan(x-P.x,z-P.z,view[0],view[2]);
   if(G.phase==='living')living.step(surface,speed,contact);
   else A.playStep(surface,speed,contact);
   if(!onDeck)hoofEffects.strike(x,wet?surfaceY:ground,z,normalAt(x,z),P.heading,speed,wet);
@@ -793,7 +796,7 @@ function joyLayout(){
 window.addEventListener('resize', ()=>{ clearInput(); joyLayout(); resize(); });
 
 function onDown(e){
-  if(G.paused) return;
+  if(G.paused || G.phase==='cine') return;
   const t = e.target;
   if(t.closest && t.closest('.btn')) return;
   if(e.pointerType==='mouse' && e.button!==0) return;
@@ -888,7 +891,7 @@ window.addEventListener('keyup',e=>{ keys[e.code]=false; });
 /* ================================================================
    7. КАМЕРА
    ================================================================ */
-const cam = { yaw:Math.PI, pitch:0.22, dist:11.5, manual:0, pos:new THREE.Vector3(), look:new THREE.Vector3() };
+const cam = { yaw:Math.PI, pitch:0.22, dist:11.5, manual:0, reunionPan:0, pos:new THREE.Vector3(), look:new THREE.Vector3() };
 
 /* ================================================================
    8. ЛОГИКА ГЕРОЯ
@@ -901,6 +904,7 @@ function ridingHeight(x,z){
   return G.phase==='living' && living ? living.heightAt(x,z) : terrainSurface(x,z);
 }
 function resetTo(x,z){
+  cam.reunionPan=0;
   P.yawRate=P.airX=P.airZ=P.balance.roll=P.balance.pitch=0;
   P.x=x; P.z=z; P.y=ridingHeight(x,z); P.vy=0; P.speed=0; P.grounded=true;
   horse.position.set(x,P.y,z);
@@ -913,9 +917,10 @@ function resetTo(x,z){
 }
 function cameraLookPoint(){
   cam.look.set(P.x,P.y+2.4,P.z);
-  if(G.phase==='done'){
-    cam.look.x+=Math.cos(cam.yaw)*3.5;
-    cam.look.z-=Math.sin(cam.yaw)*3.5;
+  const offset=G.phase==='done' ? 3.5 : cam.reunionPan;
+  if(offset){
+    cam.look.x+=Math.cos(cam.yaw)*offset;
+    cam.look.z-=Math.sin(cam.yaw)*offset;
   }
 }
 
@@ -1013,7 +1018,7 @@ function renderLog(){
     return;
   }
   QUESTS.forEach((q,i)=>{
-    const done = i<G.quest, now = i===G.quest;
+    const done = G.phase==='epilogue' || i<G.quest, now = !done && i===G.quest;
     const d = document.createElement('div');
     d.className='quest'+(done?' done':'')+(now?' now':'');
     d.innerHTML = `<div class="mk">${done?'✓':(i+1)}</div>
@@ -1376,7 +1381,7 @@ function startGame(cont,chapter=1,storyOnly=false){
   }
   pauseGame(false); updateTracker(); saveCheckpoint();
   $('#btnSkipTutorial').hidden=G.phase!=='tutorial';
-  hint(G.phase==='tutorial'?TUT[G.tutStep].s:QUESTS[G.quest]?.s || 'Подойди к Алексу.');
+  if(G.phase!=='epilogue') hint(G.phase==='tutorial'?TUT[G.tutStep].s:QUESTS[G.quest]?.s || 'Подойди к Алексу.');
 }
 let rescueStarting=false,rescueSaveTimer=0,winDelay=0;
 let bell=null,valley=null,trails=null,valleyObstacles=[],valleySaveTimer=0;
@@ -1608,16 +1613,19 @@ let CINE=CHAPTERS[1].cinematic;
 function startFinale(){
   G.quest=QUESTS.length-1; saveCheckpoint();
   G.phase='cine';cineT=0;cineStep=-1;
+  storyWorld.setQuest(-1);
+  $('#hud').classList.remove('on');
+  $('#hint').classList.remove('on');
   $('#cineText').classList.remove('on');
   $('#cineText').textContent=QUESTS[G.quest].lines?.[0]?.text||'';
   $('#cineText').classList.toggle('on',S.subs);
   $('#dialog').classList.remove('on');
   cineStart.set(P.x,P.y,P.z);
-  cineRunDuration=Math.max(1.2,Math.hypot(97-P.x,-94-P.z)/10);
+  cineRunDistance=Math.hypot(97-P.x,-94-P.z);
   if(G.chapter===3){P.heading=Math.atan2(97-P.x,-94-P.z);}
   $('#cine').classList.add('on');
   herd.visible=true;
-  IN.move.set(0,0); IN.gallop=false;
+  clearInput();
   P.speed=0;
   SFX.neigh();
 }
@@ -1913,6 +1921,7 @@ function updateWorld(dt){
     let diff = turnDelta(P.heading+Math.PI-cam.yaw);
     cam.yaw += diff*clamp(dt*1.5*clamp(sp/6,0,1),0,0.2);
   }
+  if(G.phase==='epilogue') cam.reunionPan*=Math.exp(-dt*3);
   cameraLookPoint();
   const desired=followCameraPosition(P,cam.yaw,cam.pitch,cam.dist,sp);
   if(isDusk()){
@@ -1997,12 +2006,20 @@ function updateWorld(dt){
       const el=$('#cineText');el.textContent=CINE[step];el.classList.toggle('on',S.subs);
       if(S.voice)speech.character(currentCue());
     }
-    cam.yaw+=dt*(G.chapter===3?.08:.12); cam.pitch=lerp(cam.pitch,.19,dt);
-    cam.dist=lerp(cam.dist,G.chapter===3?14:13,dt*.8);
+    if(G.chapter!==3) cam.yaw+=dt*.12;
+    else {
+      // Let the family settle into a three-quarter view before the finish
+      // panel appears. Leave room on the right and keep Alex in the shot.
+      const remaining=(CINE.length+1)*4.65-cineT;
+      cam.reunionPan=3.5*(1-THREE.MathUtils.smoothstep(remaining,1,7));
+      cam.yaw+=turnDelta(.64-cam.yaw)*(1-Math.exp(-dt*.21));
+    }
+    cam.pitch=lerp(cam.pitch,.19,dt);
+    cam.dist=lerp(cam.dist,G.chapter===3?14+5*cam.reunionPan/3.5:13,dt*.8);
     if(G.chapter===3){
-      const t=clamp(cineT/cineRunDuration,0,1);
-      P.x=lerp(cineStart.x,97,t); P.z=lerp(cineStart.z,-94,t); P.y=hAt(P.x,P.z);
-      P.speed=t<1?10:0; horse.position.set(P.x,P.y,P.z);horse.userData.travelHeading=P.heading;
+      const {progress:t,speed}=reunionStride(cineRunDistance,cineT);
+      P.x=lerp(cineStart.x,97,t); P.z=lerp(cineStart.z,-94,t); P.y=ridingHeight(P.x,P.z);
+      P.speed=speed; horse.position.set(P.x,P.y,P.z);horse.userData.travelHeading=P.heading;
       slopeQ.setFromUnitVectors(slopeUp,ridingUp(normalAt(P.x,P.z),P.heading));
       headingQ.setFromAxisAngle(slopeUp,P.heading);slopeQ.multiply(headingQ);
       horse.quaternion.slerp(slopeQ,clamp(dt*8,0,1));
@@ -2058,13 +2075,13 @@ function updateFrame(dt,companionFrame){
   if(dlgT>0){ dlgT-=dt; if(dlgT<=0) $('#dialog').classList.remove('on'); }
 
   alignCompanion(foal,dt); herd.children.forEach(h=>alignCompanion(h,dt));
-  contactShadows.update(renderer.shadowMap.enabled && !isDusk());
   storyWorld.update(dt);
   cast.update(dt,{speed:P.speed,grounded:P.grounded,phase:G.phase,
     gesture:companionFrame.gestures.hero,foalGesture:companionFrame.gestures.foal,
     parentGesture:companionFrame.gestures.parent,foalFreed:G.foalFreed,
     herdGesture:G.phase==='cine' && G.chapter===3?'sniff':'graze',
     alexGesture:companionFrame.gestures.alex ?? (G.phase==='meet' && G.trust>=35?'offer':G.phase==='epilogue'?'wave':undefined)});
+  contactShadows.update(renderer.shadowMap.enabled && !isDusk());
   playFootfalls(dt);
   if(isDusk() && !G.paused)duskEpisode().pose(dt);
   updateGuidance();
@@ -2158,7 +2175,7 @@ if((import.meta.env.DEV || __TEST_MODE__) && ['localhost','127.0.0.1'].includes(
 }
 
 const cineStart=new THREE.Vector3();
-let cineRunDuration=2;
+let cineRunDistance=0;
 const cast=attachCharacters({THREE,horse,foal,herd,alex,groundHeight:ridingHeight});
 const companionScenes=createCompanionScenes({THREE,horse,foal,alex,herd,hAt,
   isSafeGoal:goal=>!obstacles.some(o=>Math.hypot(goal.x-o.x,goal.z-o.z)<o.r+goal.radius+.2 && goal.y<o.top)});
@@ -2271,7 +2288,9 @@ function finishChapter(){
   $('#finishDetails').open=false;
   $('#btnEpilogue').hidden=G.chapter!==3; screen('#finish',true);G.phase='done';pauseGame(true);
   $('#btnRescueFinish').hidden=G.chapter!==3;
-  cam.dist=G.chapter===3?19:16;cam.pitch=.32;cameraLookPoint();
+  if(G.chapter===3){cam.dist=19;cam.pitch=.19;cam.reunionPan=3.5;}
+  else {cam.dist=16;cam.pitch=.32;}
+  cameraLookPoint();
   cam.pos.copy(constrainCameraPosition(cam.look,followCameraPosition(P,cam.yaw,cam.pitch,cam.dist),hAt,cameraBlocks));
   camera.position.copy(cam.pos);camera.lookAt(cam.look);
 }
