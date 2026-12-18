@@ -22,6 +22,7 @@ test('P1 browser multi-touch rotates camera while the joystick remains held', as
   try {
     await touches.down(1, geometry.x, geometry.y);
     await touches.move(1, geometry.x, geometry.y - geometry.radius * .4);
+    await expect(page.locator('#error.on')).toHaveCount(0);
     await touches.down(2, geometry.cameraX, geometry.cameraY);
     // Verify the simultaneous touch actually reached the joystick handler.
     expect((await state(page)).inputs.y).toBeLessThan(-.2);

@@ -89,6 +89,23 @@ function harness({ fetchOverride, sampleLength = 200000, mediaRejects = false, d
   return { audio, sources, requests, contexts, media };
 }
 
+test('a repeated or late breath completion cannot disconnect the next exhale', async () => {
+  const h = harness();
+  await h.audio.unlock();
+  const breathe = () => h.audio.setEnvironment({ dt: 7, movement: .6 });
+  breathe();
+  const first = h.sources.at(-1);
+  const ended = first.onended;
+  first.end();
+  ended();
+  breathe();
+  const next = h.sources.at(-1);
+  assert.notEqual(first, next);
+  ended();
+  h.audio.pause();
+  assert.equal(next.stopped, true);
+});
+
 test('one context unlocks local streams in the same call and resumes after pause', async () => {
   const h = harness();
   const first = h.audio.unlock();

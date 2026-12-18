@@ -92,7 +92,16 @@ export function createBreath(ctx, output) {
     attachment=connectSample(ctx,source,output,buffer,{
       gain:.12+.19*exertion, rate:.87+.31*exertion+.036*Math.sin(count*1.9),pan:.06
     });
-    source.onended=()=>{source.disconnect();attachment.disconnect();source=attachment=null;};
+    // Chromium can deliver a second ended event for a duration-limited sample.
+    // A delayed callback must never release the next breath after a reset.
+    const playing = source;
+    playing.onended = () => {
+      if (source !== playing) return;
+      playing.onended = null;
+      playing.disconnect();
+      attachment.disconnect();
+      source = attachment = null;
+    };
     attachment.start();
   }
   return {tick,reset};
