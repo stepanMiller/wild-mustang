@@ -1,18 +1,23 @@
 import { daylightMap, DAYLIGHT_DOME } from './prairie-maps.js';
 import * as THREE from 'three';
 
+// Mean surface shared by the channel mesh and grounded contact effects.
+export function creekHeight(z, waterY) {
+  const fordDistance=Math.min(Math.abs(z+6),Math.abs(z-60));
+  return waterY+.31*(1-THREE.MathUtils.smoothstep(fordDistance,4,12));
+}
+
 export function createCreek({size, riverX, riverWidth, heightAt, waterY, clock, sky}) {
   const positions=[], depth=[], indices=[];
   const rows=240, columns=8;
   for(let i=0;i<=rows;i++) {
     const z=size*(i/rows-.5), center=riverX(z), width=riverWidth(z);
     // A thin sheet of water runs over each raised, walkable ford.
-    const fordDistance=Math.min(Math.abs(z+6),Math.abs(z-60));
-    const surface=.31*(1-THREE.MathUtils.smoothstep(fordDistance,4,12));
+    const surface=creekHeight(z,waterY);
     for(let j=0;j<=columns;j++) {
       const x=center+width*(2*j/columns-1);
-      positions.push(x,surface,z);
-      depth.push(Math.max(0,waterY+surface-heightAt(x,z)));
+      positions.push(x,surface-waterY,z);
+      depth.push(Math.max(0,surface-heightAt(x,z)));
       if(i<rows && j<columns) {
         const k=i*(columns+1)+j, next=k+columns+1;
         indices.push(k,next,k+1,k+1,next,next+1);

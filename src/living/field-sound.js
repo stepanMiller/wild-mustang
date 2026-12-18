@@ -1,5 +1,5 @@
 import { AUDIO_ASSETS } from '../audio.js';
-import { connectSample, createBreath, hoofStroke } from '../audio-foley.js';
+import { connectSample, createBreath, createWaterImpact, hoofStroke } from '../audio-foley.js';
 
 const clamp = value => Math.max(0, Math.min(1, value));
 
@@ -110,27 +110,11 @@ export function createFieldSound(ctx, output, asset) {
     const buffer=await load(id);
     if(generation===serial && ctx.currentTime-requestTime<maxDelay)emit(buffer,options);
   }
-  function waterImpact() {
-    if(splash)return splash;
-    splash=ctx.createBuffer(1,6480,24000);
-    const data=splash.getChannelData(0);
-    let seed=772091, smooth=0;
-    for(let i=0;i<data.length;i++) {
-      const t=i/24000;
-      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
-      const raw=seed/2147483648-1;
-      smooth+=.18*(raw-smooth);
-      const spray=(.64*smooth+.22*raw)*(1-Math.exp(-190*t))*Math.exp(-20*t);
-      const drops=Math.sin(2*Math.PI*(450*t+5500*t*t))*.07*Math.exp(-21*Math.max(t-.042,0))*Math.min(1,Math.max(0,(t-.035)*120));
-      data[i]=spray+drops;
-    }
-    return splash;
-  }
   function step(surface,speed,contact) {
     if(!awake)return;
-    const spec=hoofStroke(surface==='water'?'sand':surface,speed,contact,++stroke);
+    const spec=hoofStroke(surface,speed,contact,++stroke);
     void play(spec.id,spec,.085);
-    if(surface==='water')emit(waterImpact(),{gain:.38,rate:spec.rate,pan:spec.pan});
+    if(surface==='water')emit(splash??=createWaterImpact(ctx),{gain:.38,rate:spec.rate,pan:spec.pan});
   }
   function frame(dt,p,yaw,riverCenter,storm) {
     if(!awake||!(dt>0))return;

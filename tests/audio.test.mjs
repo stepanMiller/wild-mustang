@@ -25,6 +25,9 @@ function harness({ fetchOverride, sampleLength = 200000, mediaRejects = false, d
     state = 'suspended'; currentTime = 1; destination = {}; sampleRate = 48000;
     constructor() { contexts.push(this); }
     createGain() { return new Node(); }
+    createBuffer(channels,length,rate) {
+      return {length,numberOfChannels:channels,duration:length/rate,getChannelData:()=>new Float32Array(length)};
+    }
     createMediaElementSource() { return new Node(); }
     createOscillator() { return this.createBufferSource(); }
     createBufferSource() {
@@ -311,4 +314,16 @@ test('hooves arriving in the same animation frame retain their own contact trans
   }
   h.audio.pause();
   assert.ok(front.stopped && hind.stopped);
+});
+
+test('a wet ford contact adds a short splash to the legacy hoof and stops on pause', async () => {
+  const h=harness({sampleLength:24000});
+  await h.audio.unlock();
+  await h.audio.playStep('water',5,{front:true,side:1,strength:.9});
+  const [splash,hoof]=h.sources.slice(-2);
+  assert.equal(splash.buffer.duration,.27);
+  assert.equal(h.audio.status().lastEffect,'horse-surface-muffled');
+  assert.equal(h.audio.status().effectStarts,2);
+  h.audio.pause();
+  assert.ok(splash.stopped && hoof.stopped);
 });

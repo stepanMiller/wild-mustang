@@ -1,7 +1,6 @@
 import { people,locations,names,chapters,endings,steps } from './book.js';
 import { restore,readLiving,writeLiving,advance,task,direct,completeSide,remember,chosen,actions } from './state.js';
 import { createFieldSound } from './field-sound.js';
-import { isDirtTrail } from './place-paths.js';
 import { createWeather } from './weather.js';
 import { createPlaces } from './places.js';
 import { createCast } from './cast.js';
@@ -203,14 +202,6 @@ export function createLivingWorld(env){
       }
       ui();
     }
-  }
-  function step(contact,landing=false) {
-    const ground=hAt(p.x,p.z), bank=Math.abs(p.x-env.riverX(p.z));
-    const onDeck=places.heightAt(p.x,p.z)>ground+.16;
-    const wet=bank<env.riverWidth(p.z) && ground<1.23;
-    const surface=onDeck?'hard':wet?'water':bank<env.riverWidth(p.z)+2?'sand':
-      isDirtTrail(p.x,p.z)?'ground':'grass';
-    sound.footstep(surface,landing?Math.max(7,p.speed):p.speed,contact);
   }
   function frame(dt){
     sound.fieldFrame(dt,p,cam.yaw,env.riverX(p.z),s.chapter===7);
@@ -431,6 +422,6 @@ export function createLivingWorld(env){
     }else if(id.startsWith('bio-'))bio(id.slice(4));
     else handlers[id]?.();
   });
-  return {heightAt:places.heightAt,step,start,stop,save,act,frame,update,steer,blur,obstacles,
+  return {heightAt:places.heightAt,step:sound.footstep,start,stop,save,act,frame,update,steer,blur,obstacles,
     snapshot:()=>({s,t,mode,road,ready:ready(),focus,group,near})};
 }

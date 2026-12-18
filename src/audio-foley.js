@@ -8,7 +8,7 @@ const surfaces = {
 };
 
 export function hoofStroke(surface, speed, contact, index) {
-  const [id, strikes] = surfaces[surface] || surfaces.ground;
+  const [id, strikes] = (surface==='water' ? surfaces.sand : surfaces[surface]) || surfaces.ground;
   const [offset, duration] = strikes[index % strikes.length];
   const motion = Math.min(1, Math.max(0,speed / 12));
   const force = contact?.strength ?? .78;
@@ -90,4 +90,20 @@ export function createBreath(ctx, output) {
     attachment.start();
   }
   return {tick,reset};
+}
+
+export function createWaterImpact(ctx) {
+  const splash=ctx.createBuffer(1,6480,24000);
+  const data=splash.getChannelData(0);
+  let seed=772091, smooth=0;
+  for(let i=0;i<data.length;i++) {
+    const t=i/24000;
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    const raw=seed/2147483648-1;
+    smooth+=.18*(raw-smooth);
+    const spray=(.64*smooth+.22*raw)*(1-Math.exp(-190*t))*Math.exp(-20*t);
+    const drops=Math.sin(2*Math.PI*(450*t+5500*t*t))*.07*Math.exp(-21*Math.max(t-.042,0))*Math.min(1,Math.max(0,(t-.035)*120));
+    data[i]=spray+drops;
+  }
+  return splash;
 }

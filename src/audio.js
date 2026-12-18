@@ -1,4 +1,4 @@
-import { connectSample, createBreath, hoofStroke } from './audio-foley.js';
+import { connectSample, createBreath, createWaterImpact, hoofStroke } from './audio-foley.js';
 /** Local recorded audio. No remote service, runtime speech synthesis or timers. */
 import { STORY_VOICE_TEXT } from './story/voices.js';
 export const VOICE_CUES = Object.freeze([
@@ -57,7 +57,7 @@ export function createAdventureAudio({
   let ready = false, paused = true, disposed = false, epoch = 0, cueToken = 0;
   let voice = null, voiceId = null, voicePending = null, voiceQueue = Promise.resolve(), cueController = null;
   let cueStarts = 0, effectStarts = 0, streamStarts = 0, lastEffect = null;
-  let breath, hoofIndex = 0;
+  let breath, splash, hoofIndex = 0;
   let decodeCount = 0, voiceBytes = 0, effectsBytes = 0;
 
   const url = path => `${baseURL.endsWith('/') ? baseURL : `${baseURL}/`}${path}`;
@@ -354,11 +354,11 @@ export function createAdventureAudio({
   }
 
   async function playEffect(id, { gain = .6, rate = 1, channel = id, offset = 0, duration, pan = 0 } = {}) {
-    if (!AUDIO_ASSETS.effects[id] || !audible() || bounded(levels.sfx, .75) === 0) return false;
+    if ((!AUDIO_ASSETS.effects[id] && id!=='ford-splash') || !audible() || bounded(levels.sfx, .75) === 0) return false;
     const ticket = epoch;
     const event = (effectTickets.get(channel) || 0) + 1;
     effectTickets.set(channel, event);
-    const buffer = await loadEffect(id);
+    const buffer = id==='ford-splash' ? (splash??=createWaterImpact(ctx)) : await loadEffect(id);
     if (!buffer || !audible() || ticket !== epoch || effectTickets.get(channel) !== event || bounded(levels.sfx, .75) === 0) return false;
     let source;
     try {
@@ -383,6 +383,7 @@ export function createAdventureAudio({
 
   function playStep(surface = 'ground', speed = 3, contact) {
     const strike=hoofStroke(surface,speed,contact,++hoofIndex);
+    if(surface==='water')void playEffect('ford-splash',{gain:.38,rate:strike.rate,pan:strike.pan});
     return playEffect(strike.id,{...strike,channel:'hoof-'+(hoofIndex%4)});
   }
 

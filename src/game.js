@@ -1,6 +1,7 @@
 import { createHoofEffects } from './hoof-effects.js';
 import { ridingStride, steerOnGround, balanceHorse } from './locomotion.js';
-import { createCreek } from './creek.js';
+import { createCreek, creekHeight } from './creek.js';
+import { isDirtTrail } from './living/place-paths.js';
 import { crownGeometry, grassTuftGeometry, foliageMaterial, prairieGroves } from './prairie-plants.js';
 import * as THREE from 'three';
 import { directionAngle, nearestSafeTrailPoint } from './navigation.js';
@@ -625,17 +626,18 @@ propBatches.clear();
 
 /* --- следы копыт --- */
 const hoofEffects=createHoofEffects(THREE,scene);
-function markFoot(contact){
+function markFoot(contact, speed=P.speed){
   const sin=Math.sin(P.heading),cos=Math.cos(P.heading);
   const fore=contact.front?.91:-1.02, side=contact.side*.40;
   const x=contact.x??P.x+sin*fore+cos*side,z=contact.z??P.z+cos*fore-sin*side;
   const ground=ridingHeight(x,z);
-  const ford=Math.min(Math.abs(z+6),Math.abs(z-60));
-  const surface=water.position.y+.31*(1-THREE.MathUtils.smoothstep(ford,4,12));
-  const wet=ground<surface && Math.abs(x-riverX(z))<riverWidth(z);
-  // Hooves do not leave soil impressions on the wooden bridge.
-  if(G.phase==='living' && ground-terrainSurface(x,z)>.12)return;
-  hoofEffects.strike(x,wet?surface:ground,z,normalAt(x,z),P.heading,P.speed,wet);
+  const surfaceY=creekHeight(z,water.position.y);
+  const onDeck=G.phase==='living' && ground-terrainSurface(x,z)>.12;
+  const wet=!onDeck && ground<surfaceY && Math.abs(x-riverX(z))<riverWidth(z);
+  const surface=onDeck?'hard':wet?'water':hoofSurface(x,z);
+  if(G.phase==='living')living.step(surface,speed,contact);
+  else A.playStep(surface,speed,contact);
+  if(!onDeck)hoofEffects.strike(x,wet?surfaceY:ground,z,normalAt(x,z),P.heading,speed,wet);
 }
 
 /* --- след табуна (задание 1) --- */
@@ -732,19 +734,19 @@ function soundAt({cue,x,z,note=0}){
   const pan=(dx*Math.cos(cam.yaw)-dz*Math.sin(cam.yaw))/Math.max(d,1);
   void A.playAccent(cue,pan,note,d);
 }
-function hoofSurface(){
-  const bank=Math.abs(P.x-riverX(P.z));
-  if(bank<riverWidth(P.z)+3)return 'sand';
-  if(hAt(P.x,P.z)>17)return 'hard';
-  const route=activeLayout().route;
-  const trail=nearestSafeTrailPoint(route,P.x,P.z,()=>true);
-  return trail && Math.hypot(P.x-trail[0],P.z-trail[1])<2.6?'ground':'grass';
+function hoofSurface(x,z){
+  const bank=Math.abs(x-riverX(z));
+  if(bank<riverWidth(z)+(G.phase==='living'?2:3))return 'sand';
+  if(G.phase==='living')return isDirtTrail(x,z)?'ground':'grass';
+  if(hAt(x,z)>17)return 'hard';
+  const trail=nearestSafeTrailPoint(activeLayout().route,x,z,()=>true);
+  return trail && Math.hypot(x-trail[0],z-trail[1])<2.6?'ground':'grass';
 }
 const SFX={
   pick(){A.playChime('pick');},quest(){A.playChime('quest');},trust(){A.playChime('trust');},
   jump(){if(G.phase!=='living')A.playEffect('foliage',{gain:.25});},
-  land(){if(G.phase==='living')living.step({front:true,side:0,strength:1},true);else A.playStep(hoofSurface(),7);},
-  step(contact){if(G.phase==='living')living.step(contact);else A.playStep(hoofSurface(),P.speed,contact);},snap(){A.playEffect('branch-creak',{gain:.5});},
+  land(){markFoot({front:true,side:0,strength:1},Math.max(7,P.speed));},
+  snap(){A.playEffect('branch-creak',{gain:.5});},
   neigh(){A.playEffect('horse-call',{gain:.55});}
 };
 
@@ -1793,7 +1795,7 @@ function updateWorld(dt){
   if(!horse.userData.hoofContacts && P.grounded && sp>.6){
     const step=Math.floor(P.gaitPhase*2);
     if(step!==P.lastStep){
-      P.lastStep=step;SFX.step();
+      P.lastStep=step;
       markFoot({side:step%2?1:-1,front:step%4>1});
     }
   }
@@ -1995,7 +1997,7 @@ function updateWorld(dt){
 
 function playFootfalls(dt){
   if(dt>0 && P.grounded && !G.paused){
-    for(const contact of horse.userData.hoofContacts||[]){SFX.step(contact);markFoot(contact);}
+    for(const contact of horse.userData.hoofContacts||[])markFoot(contact);
   }
 }
 
