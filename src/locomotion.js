@@ -35,3 +35,19 @@ export function grazingContact(dx,dz,nx,nz) {
   const length=Math.hypot(dx,dz);
   return length>0 && dx*nx+dz*nz>-.85*length;
 }
+
+// A horse can follow a grade lengthwise while keeping its ribcage much more
+// upright across a bank. Resolve grade in travelling axes and soften only
+// extreme values. The grounded rig absorbs the difference at individual feet.
+export function ridingUp(normal, heading) {
+  const sin = Math.sin(heading), cos = Math.cos(heading);
+  function soften(grade, start, max) {
+    const magnitude = Math.abs(grade);
+    if (magnitude <= start) return grade;
+    const room = max - start;
+    return Math.sign(grade) * (start + room * Math.tanh((magnitude - start) / room));
+  }
+  const cross = soften((cos * normal.x - sin * normal.z) / normal.y, .16, .29);
+  const along = soften((sin * normal.x + cos * normal.z) / normal.y, .31, .59);
+  return normal.set(cross*cos + along*sin, 1, along*cos - cross*sin).normalize();
+}

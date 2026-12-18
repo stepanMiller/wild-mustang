@@ -1,5 +1,5 @@
 import { createHoofEffects } from './hoof-effects.js';
-import { ridingStride, steerOnGround, balanceHorse, grazingContact } from './locomotion.js';
+import { ridingStride, steerOnGround, balanceHorse, grazingContact, ridingUp } from './locomotion.js';
 import { createCreek, creekHeight } from './creek.js';
 import { isDirtTrail } from './living/place-paths.js';
 import { crownGeometry, grassTuftGeometry, foliageMaterial, prairieGroves } from './prairie-plants.js';
@@ -879,7 +879,7 @@ function resetTo(x,z){
   P.yawRate=P.airX=P.airZ=P.balance.roll=P.balance.pitch=0;
   P.x=x; P.z=z; P.y=ridingHeight(x,z); P.vy=0; P.speed=0; P.grounded=true;
   horse.position.set(x,P.y,z);
-  slopeQ.setFromUnitVectors(slopeUp,normalAt(x,z));
+  slopeQ.setFromUnitVectors(slopeUp,ridingUp(normalAt(x,z),P.heading));
   headingQ.setFromAxisAngle(slopeUp,P.heading);slopeQ.multiply(headingQ);horse.quaternion.copy(slopeQ);
   cam.yaw=P.heading+Math.PI; cam.manual=0;
   cameraLookPoint();
@@ -1759,7 +1759,7 @@ function updateWorld(dt){
 
   horse.position.set(P.x,P.y,P.z);
   horse.userData.travelHeading=P.heading;
-  slopeQ.setFromUnitVectors(slopeUp,normalAt(P.x,P.z));
+  slopeQ.setFromUnitVectors(slopeUp,ridingUp(normalAt(P.x,P.z),P.heading));
   headingQ.setFromAxisAngle(slopeUp,P.heading);slopeQ.multiply(headingQ);
   weightEuler.set(P.balance.pitch,0,P.balance.roll);
   slopeQ.multiply(weightQ.setFromEuler(weightEuler));
@@ -1978,7 +1978,7 @@ function updateWorld(dt){
       const t=clamp(cineT/cineRunDuration,0,1);
       P.x=lerp(cineStart.x,97,t); P.z=lerp(cineStart.z,-94,t); P.y=hAt(P.x,P.z);
       P.speed=t<1?10:0; horse.position.set(P.x,P.y,P.z);horse.userData.travelHeading=P.heading;
-      slopeQ.setFromUnitVectors(slopeUp,normalAt(P.x,P.z));
+      slopeQ.setFromUnitVectors(slopeUp,ridingUp(normalAt(P.x,P.z),P.heading));
       headingQ.setFromAxisAngle(slopeUp,P.heading);slopeQ.multiply(headingQ);
       horse.quaternion.slerp(slopeQ,clamp(dt*8,0,1));
       const formation=companionFrame.formation || companionScenes.reunionGoals();
@@ -2059,7 +2059,7 @@ function poseTitleScene(){
   beacon.visible=false;
   P.x=32;P.z=30;P.y=terrainSurface(P.x,P.z);P.heading=-.29;P.speed=0;P.grounded=true;
   horse.position.set(P.x,P.y,P.z);
-  slopeQ.setFromUnitVectors(slopeUp,normalAt(P.x,P.z));
+  slopeQ.setFromUnitVectors(slopeUp,ridingUp(normalAt(P.x,P.z),P.heading));
   horse.quaternion.copy(slopeQ.multiply(headingQ.setFromAxisAngle(slopeUp,P.heading)));
   horse.userData.travelHeading=P.heading;
   sun.position.set(62,44,55);

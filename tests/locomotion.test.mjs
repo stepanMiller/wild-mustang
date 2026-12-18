@@ -30,3 +30,15 @@ test('the natural approach to Alex skims the end of the log; a head-on hit stops
   assert.ok(grazingContact(17-16.310253813,12.5-15.194412121,dx/d,dz/d));
   assert.equal(grazingContact(-dx,-dz,dx/d,dz/d),false);
 });
+
+test('ordinary grades are preserved, steep inclines cap cross-bank lean independently of pitch', async () => {
+  const {Vector3} = await import('three');
+  const {ridingUp} = await import('../src/locomotion.js');
+  const mild = new Vector3(.11,1,-.13).normalize();
+  assert.ok(ridingUp(mild.clone(),0).distanceTo(mild)<1e-9);
+  const steep = new Vector3(1.3,1,0).normalize();
+  const across = ridingUp(steep.clone(),0), along = ridingUp(steep.clone(),Math.PI/2);
+  assert.ok(Math.atan2(across.x,across.y) < .29);
+  assert.ok(Math.atan2(along.x,along.y) > .48);
+  assert.ok(Math.atan2(along.x,along.y) < .54);
+});

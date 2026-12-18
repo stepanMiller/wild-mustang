@@ -258,3 +258,36 @@ test('hoof strikes follow the four soles across a cycle and stop in the air', as
     assert.ok(Math.abs(actor.root.position.y)<.001);
   } finally { cast.dispose(); }
 });
+
+test('all four soles meet an extreme cross-bank while the body remains upright', async () => {
+  let grade = 1.15;
+  const groundHeight = (x,z) => grade*x;
+  const {cast, horse} = await loadCast({groundHeight});
+  try {
+    const skin = cast.horses[0].rig.getObjectByName('HorseSkin');
+    const positions = skin.geometry.attributes.position;
+    const feet = [[],[],[],[]];
+    for (let i=0;i<positions.count;i++) {
+      if (positions.getY(i) > .045) continue;
+      const quadrant = (positions.getX(i)>0 ? 2 : 0) + (positions.getZ(i)>0 ? 1 : 0);
+      feet[quadrant].push(i);
+    }
+    const sole = new THREE.Vector3(), up = new THREE.Vector3(0,1,0);
+    for (grade of [1.15, 0, -1.15]) {
+      // Use the same four-foot standing frame each time. The authored idle
+      // occasionally picks up a hind foot voluntarily.
+      cast.horses[0].actions.Idle.time = 0;
+      const lean = Math.sign(grade)*.29;
+      horse.quaternion.setFromUnitVectors(up,new THREE.Vector3(-lean,1,0).normalize());
+      for (let i=0;i<120;i++) cast.update(1/60,{grounded:true,speed:0});
+      horse.updateMatrixWorld(true);
+      for (const indices of feet) {
+        const clearance = Math.min(...indices.map(i=>{
+          skin.boneTransform(i,sole).applyMatrix4(skin.matrixWorld);
+          return sole.y-groundHeight(sole.x,sole.z);
+        }));
+        assert.ok(Math.abs(clearance)<.042, 'Loaded sole height above grade '+grade+': '+clearance);
+      }
+    }
+  } finally {cast.dispose();}
+});

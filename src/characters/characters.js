@@ -178,11 +178,12 @@ function buildHorse(THREE, actor, gltf, role, index, groundHeight) {
       }
       lastGrounded = grounded;
       const before = current.time / current.getClip().duration;
+      settle?.restore();
       mixer.update(dt);
       if (hoofContacts && grounded) {
         sampleFootfalls(hoofContacts, state, before, current.time / current.getClip().duration, speed);
       }
-      settle?.(dt, grounded, state === 'Gallop', hoofContacts);
+      settle?.update(dt, grounded, state === 'Gallop', hoofContacts);
       for (let i = retiring.length - 1; i >= 0; i--) {
         if (elapsed < retiring[i].deadline) continue;
         if (retiring[i].action !== current) retiring[i].action.stop();
