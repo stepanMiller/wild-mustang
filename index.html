@@ -250,6 +250,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:32px;heigh
 <link rel="stylesheet" href="/src/living/world.css">
 <link rel="stylesheet" href="/src/living/puzzles.css">
 <link rel="stylesheet" href="/src/living/atlas.css">
+<link rel="stylesheet" href="/src/realism-ui.css">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -298,7 +299,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:32px;heigh
   <div class="screen on" id="start">
     <div id="startVeil"></div>
     <div id="startInner">
-      <div id="chapterLine"><svg viewBox="0 0 70 25" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 22h65M5 21l16-14 6 6L38 2l22 20M15 12l6 2 3-3m6-1 9 3 3-5 6 3M56 4v9m-4-4h8"/></svg>Дикий мустанг · 2.0</div>
+      <div id="chapterLine">Дикий мустанг · 3.0 Realism</div>
       <h1 id="title">Ветер<em>прерий</em></h1>
       <p id="tagline">Вдалеке гудит первый поезд.<br>Успеет ли табун перейти реку?</p>
       <div id="startBtns">
@@ -334,9 +335,9 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:32px;heigh
     <div class="panel">
       <h2>Настройки</h2>
       <div class="sub">Всё можно менять прямо во время игры.</div>
-      <div class="row"><label>Громкость музыки</label><input type="range" id="volMusic" min="0" max="100" value="55"></div>
-      <div class="row"><label>Громкость звуков</label><input type="range" id="volSfx" min="0" max="100" value="75"></div>
-      <div class="row"><label>Чувствительность камеры</label><input type="range" id="camSens" min="20" max="200" value="100"></div>
+      <div class="row"><label for="volMusic">Громкость музыки</label><input type="range" id="volMusic" min="0" max="100" value="55"></div>
+      <div class="row"><label for="volSfx">Громкость звуков</label><input type="range" id="volSfx" min="0" max="100" value="75"></div>
+      <div class="row"><label for="camSens">Чувствительность камеры</label><input type="range" id="camSens" min="20" max="200" value="100"></div>
       <div class="row"><label for="tgHints">Подсказки</label><button type="button" class="toggle on pe" id="tgHints"><i></i></button></div>
       <div class="row"><label for="tgVoice">Озвучка игры</label><button type="button" class="toggle on pe" id="tgVoice"><i></i></button></div>
       <div class="row"><label for="tgGuide">Подсказки вслух</label><button type="button" class="toggle on pe" id="tgGuide"><i></i></button></div>
