@@ -2,7 +2,7 @@ import { createHoofEffects } from './hoof-effects.js';
 import { ridingStride, steerOnGround, balanceHorse, grazingContact, ridingUp } from './locomotion.js';
 import { createCreek, creekHeight } from './creek.js';
 import { isDirtTrail } from './living/place-paths.js';
-import { crownGeometry, grassTuftGeometry, foliageMaterial, prairieGroves, prairiePatches } from './prairie-plants.js';
+import { crownGeometry, grassTuftGeometry, foliageMaterial, movingPrairiePatches, prairieGroves, prairiePatches } from './prairie-plants.js';
 import * as THREE from 'three';
 import { directionAngle, nearestSafeTrailPoint } from './navigation.js';
 import { followCameraPosition, constrainCameraPosition } from './camera.js';
@@ -301,9 +301,9 @@ ranges.add(prairieGroves(hAt,riverX,hashRand(0x778a)));
 scene.add(ranges);
 
 /* --- трава (инстансы с ветром) --- */
-let grass=null, grassCount=0, grassBase=[], grassAnchor=new THREE.Vector3(9999,0,9999);
+let grass=null, grassTiles=null, grassCount=0, grassBase=[], grassAnchor=new THREE.Vector3(9999,0,9999);
 function buildGrass(){
-  if(grass){ scene.remove(grass); grass.geometry.dispose(); grass.material.dispose(); grass=null; }
+  if(grass){ scene.remove(grassTiles.group); grassTiles.dispose(); grass.geometry.dispose(); grass.material.dispose(); grass=null; }
   grassCount = [1500, 2800, 4700][S.quality];
   const bg=grassTuftGeometry();
   const cols=[]; const pos=bg.attributes.position;
@@ -339,14 +339,14 @@ function buildGrass(){
     `);
   };
   grass = new THREE.InstancedMesh(bg, mat, grassCount);
-  grass.frustumCulled = false;
-  grass.visible=!isDusk();
+  grassTiles=movingPrairiePatches(grass,80);
+  grassTiles.group.visible=!isDusk();
   grassBase = [];
   const random=hashRand(0x59b90);
   for(let i=0;i<grassCount;i++) {
     grassBase.push({x:(random()-.5)*80,z:(random()-.5)*80,r:random()*TAU,s:.65+random()*.88,shade:random()});
   }
-  scene.add(grass);
+  scene.add(grassTiles.group);
   grassAnchor.set(9999,0,9999);
 }
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(),
@@ -387,8 +387,8 @@ function refreshGrass(px,pz){
     _m.compose(_p,_q,_s);grass.setMatrixAt(visible,_m);
     grass.setColorAt(visible++,tint.setRGB(.72+.28*b.shade,.79+.21*b.shade,.66+.34*(1-b.shade)));
   }
-  grass.count=visible;grass.instanceColor.needsUpdate=true;
-  grass.instanceMatrix.needsUpdate = true;
+  grass.count=visible;
+  grassTiles.update(px,pz);
   grassAnchor.set(px,0,pz);
 }
 
@@ -1386,7 +1386,7 @@ function stopValley(){
   valley?.stop();trails?.stop();bell?.stop();bellPanel.clear();
   meadow.visible=false;
   setGroundMaterial(daylightGround);
-  if(grass)grass.visible=true;
+  if(grassTiles)grassTiles.group.visible=true;
   ranges.visible=true;
   $('#hud').classList.remove('valley','trails','bell','is-shot');
   skyUniforms.dusk.value=skyUniforms.night.value=0;
@@ -1419,7 +1419,7 @@ function startValley(cont=false,night=false,ford=false){
   duskGround.userData.setCast(actors,night);
   configureChapter(1,'evening');resetWorld();
   setGroundMaterial(duskGround);
-  if(grass)grass.visible=false;
+  if(grassTiles)grassTiles.group.visible=false;
   G.timeOfDay=.76;G.playTime=cont?saved?.playTime||0:0;G.trust=100;G.staminaMax=G.stamina=140;G.jumpPower=9.8;
   storyWorld.groups.root.visible=herdTrail.visible=ranges.visible=false;
   alex.visible=foal.visible=herd.visible=branchGroup.visible=false;
@@ -1900,7 +1900,7 @@ function updateWorld(dt){
   });
 
   /* --- трава --- */
-  if(grass?.visible && Math.hypot(P.x-grassAnchor.x, P.z-grassAnchor.z) > 10) refreshGrass(P.x,P.z);
+  if(grassTiles?.group.visible && Math.hypot(P.x-grassAnchor.x, P.z-grassAnchor.z) > 10) refreshGrass(P.x,P.z);
 
   /* --- вода --- */
   water.position.y = WATER_Y + Math.sin(windU.value*0.9)*0.035;
@@ -2197,7 +2197,7 @@ function configureChapter(id,style=id){
     const light=new THREE.Color(tones.grassLight).convertSRGBToLinear().lerp(pale,.52);
     const p=grass.geometry.attributes.position,c=grass.geometry.attributes.color,tint=new THREE.Color();
     for(let i=0;i<p.count;i++){const t=clamp(p.getY(i)/1.5,0,1);tint.copy(dark).lerp(light,t*t);c.setXYZ(i,tint.r,tint.g,tint.b);}
-    c.needsUpdate=true;
+    grassTiles.recolor();
   }
   storyWorld.setChapter(id);
   const positions=CHAPTERS[id].apples;

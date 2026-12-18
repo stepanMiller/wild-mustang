@@ -154,3 +154,62 @@ export function prairieGroves(heightAt, riverX, random) {
   }
   return group;
 }
+
+// Grass wraps around the rider every ten metres. Rebucket the staged instances
+// at that time; ordinary camera turns then use Three's normal frustum tests.
+export function movingPrairiePatches(source,span) {
+  const group=new THREE.Group(), side=5, tileSize=span/side;
+  const tiles=Array.from({length:side*side},()=>({members:[],mesh:null,capacity:0}));
+  const pose=new THREE.Matrix4(), color=new THREE.Color();
+  const bounds=new THREE.Box3(), blade=new THREE.Box3();
+  source.geometry.computeBoundingBox();
+  function release(tile){
+    if(!tile.mesh)return;
+    group.remove(tile.mesh);tile.mesh.dispose();tile.mesh.geometry.dispose();
+  }
+  function update(x,z){
+    const col=(v,anchor)=>Math.max(0,Math.min(side-1,Math.floor((v-anchor+span/2)/tileSize)));
+    for(const tile of tiles)tile.members.length=0;
+    for(let i=0;i<source.count;i++){
+      const base=i*16,e=source.instanceMatrix.array;
+      tiles[col(e[base+12],x)+side*col(e[base+14],z)].members.push(i);
+    }
+    for(const tile of tiles){
+      const count=tile.members.length;
+      if(count>tile.capacity){
+        release(tile);
+        const geometry=source.geometry.clone();
+        tile.capacity=Math.ceil((count+8)/16)*16;
+        tile.mesh=new THREE.InstancedMesh(geometry,source.material,tile.capacity);
+        tile.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        tile.mesh.frustumCulled=true;
+        tile.mesh.name='PrairieGrass';
+        group.add(tile.mesh);
+      }
+      if(!tile.mesh)continue;
+      tile.mesh.visible=count>0;
+      if(!count)continue;
+      bounds.makeEmpty();
+      tile.members.forEach((member,i)=>{
+        source.getMatrixAt(member,pose);tile.mesh.setMatrixAt(i,pose);
+        source.getColorAt(member,color);tile.mesh.setColorAt(i,color);
+        bounds.union(blade.copy(source.geometry.boundingBox).applyMatrix4(pose));
+      });
+      tile.mesh.count=count;
+      tile.mesh.instanceMatrix.needsUpdate=tile.mesh.instanceColor.needsUpdate=true;
+      // Include the largest possible wind displacement at the blade tips.
+      const sphere=tile.mesh.geometry.boundingSphere??new THREE.Sphere();
+      bounds.expandByScalar(.65).getBoundingSphere(sphere);
+      tile.mesh.geometry.boundingSphere=sphere;
+    }
+  }
+  function recolor(){
+    for(const tile of tiles){
+      if(!tile.mesh)continue;
+      const attr=tile.mesh.geometry.attributes.color;
+      attr.copyArray(source.geometry.attributes.color.array);
+      attr.needsUpdate=true;
+    }
+  }
+  return {group,update,recolor,dispose:()=>tiles.forEach(release)};
+}

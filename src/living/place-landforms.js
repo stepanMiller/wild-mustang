@@ -1,4 +1,4 @@
-import { crownGeometry, foliageMaterial } from '../prairie-plants.js';
+import { crownGeometry, foliageMaterial, prairiePatches } from '../prairie-plants.js';
 const {PI,sin,cos}=Math;
 const side=[-1,1];
 const stem=0x556b43,oak=0x623f3e, golden=0xffb73b;
@@ -16,6 +16,33 @@ function tree(b,x,z,s,season,canopies){
       {p:point(cx-s*.4,cy+s*.75,cz+s*.19),a:u+1.5,s:[1.85*s,1.51*s,1.73*s],color:shades[j%2+3]});
   }
 }
+// The meadow and canyon occupy large districts. The workshop bakes their
+// opaque geometry once; small index lists give each sector a tight frustum
+// bound while sharing the same vertex positions and colours.
+function splitLandform(T,mesh,cellSize) {
+  const geometry=mesh.geometry,p=geometry.attributes.position,idx=geometry.index.array;
+  const cells=new Map(),point=new T.Vector3();
+  for(let i=0;i<idx.length;i+=3){
+    const a=idx[i],b=idx[i+1],c=idx[i+2];
+    const x=(p.getX(a)+p.getX(b)+p.getX(c))/3,z=(p.getZ(a)+p.getZ(b)+p.getZ(c))/3;
+    const key=Math.floor(x/cellSize)+','+Math.floor(z/cellSize);
+    if(!cells.has(key))cells.set(key,{indices:[],bounds:new T.Box3()});
+    const cell=cells.get(key);
+    cell.indices.push(a,b,c);
+    for(const vertex of [a,b,c])cell.bounds.expandByPoint(point.fromBufferAttribute(p,vertex));
+  }
+  let first=true;
+  for(const cell of cells.values()){
+    const local=new T.BufferGeometry();
+    for(const [name,attr] of Object.entries(geometry.attributes))local.setAttribute(name,attr);
+    local.setIndex(cell.indices);
+    local.boundingSphere=cell.bounds.getBoundingSphere(new T.Sphere());
+    if(first){mesh.geometry=local;first=false;}
+    else {const sector=new T.Mesh(local,mesh.material);sector.name=mesh.name+'Sector';mesh.add(sector);}
+  }
+  geometry.dispose();
+  return mesh;
+}
 function addCanopies(T, parent, canopies) {
   const leaves=new T.InstancedMesh(crownGeometry(),foliageMaterial(),canopies.length);
   leaves.name='CottonwoodBoughs';
@@ -26,7 +53,7 @@ function addCanopies(T, parent, canopies) {
     leaves.setMatrixAt(i,pose.matrix);
     leaves.setColorAt(i,tint.setHex(color).convertSRGBToLinear());
   });
-  parent.add(leaves);
+  parent.add(prairiePatches(leaves,14));
 }
 export function meadow(b){
   const canopies=[];
@@ -67,7 +94,7 @@ export function meadow(b){
     at(x,hAt(x,z),z);
     rock(i%2?0xe4c299:0x908798,0,.33,0,1.31,.84+rand(),1.17,[0,i,.4]);
   }
-  addCanopies(b.T,flush('Wildflowers'),canopies);
+  addCanopies(b.T,splitLandform(b.T,flush('Wildflowers'),13),canopies);
 }
 
 export function canyon(b){
@@ -115,7 +142,7 @@ export function canyon(b){
       rock(0xfc5347,0,2.84,0,.235,.275,.21);
     }
   }
-  flush('RedArch');
+  splitLandform(b.T,flush('RedArch'),18);
 }
 
 export function spring(b){
@@ -145,7 +172,7 @@ export function spring(b){
     pole(0x62985b,[dx,.016,dz],[dx,.059,dz],.45,.39);
     if(i%3===1)rock(0xffbdbe,dx,.136,dz,.18,.23,.17);
   }
-  addCanopies(b.T,flush('SpringPool'),canopies);
+  addCanopies(b.T,splitLandform(b.T,flush('SpringPool'),15),canopies);
   at();
   for(let i=0;i<19;i++){
     const dx=sin(i*1.8)*(i%3+1)*.54,dz=cos(i*1.67)*.49;
