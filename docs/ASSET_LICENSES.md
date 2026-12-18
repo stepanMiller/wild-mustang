@@ -43,3 +43,16 @@ The Stage C voice files and their later Piper counterparts have been replaced. S
 The selected 35 local audio files have an individual source/licence/hash register in [AUDIO_LICENSES.md](AUDIO_LICENSES.md) and `public/assets/audio/audio-manifest.json`. Russian cue recordings use the specifically licensed RHVoice Aleksandr-HQ voice and are distributed as CC-BY-SA4.0 audio with full speaker/team attribution. Environmental sound/Foley retains its per-file CC0/BY3.0/BY4.0 rights and modification notices. Accessible local credits: `public/assets/licenses/audio-credits.html`; original voice-model licence snapshot is included. Engine/models are offline authoring tools and do not ship. Cost $0; human listening and physical iPad gates remain open.
 
 <!-- End Wild Mustang verified audio appendix -->
+
+## 3.0 frontier architecture
+
+The timber-frame livery, false fronts, coopered water tower, telegraph spans, corral and porch fittings are original, locally rendered geometry. The six `public/assets/prairie/mill-*.webp` maps are original procedural images of sawn oak, clapboard, sheet metal, masonry, window glass and packed earth. `src/living/art/mill-textures.py` reproduces them from a fixed seed with NumPy and Pillow. The artwork and generator are distributed under the repository's MIT license.
+
+## Realism 3.0 preview (18 December 2026)
+
+| Asset | Source and use |
+| --- | --- |
+| Daylight prairie panorama, photographic grass clumps and bay coat surface | Original assets generated for this project using OpenAI image generation, distributed as local WebP derivatives under the applicable generation terms. The panorama is projected behind the playable terrain. The two grass cutouts share an alpha atlas. The coat is sampled on the moving skin. |
+| Landscape maps and western joinery | Original authored maps for ground, foliage, wood, metal, masonry and glazing. Local WebP files and the project-authored geometry and shaders ship with the game. Project MIT for authored code and procedural assets. |
+| Resident anatomy and period clothes | Original indexed geometry for jaw, eyes, tailored sleeves and waistcoats, leather boots and felt hats. Original settlement models, local lighting and contact shadows. Project MIT. |
+| Horse movement and cast | Project modifications to the previously credited Quaternius CC0 rig. Visually grounded hooves, exertion, gait-specific contacts and directional shadows are calculated in-game. |

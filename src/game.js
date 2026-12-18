@@ -1,5 +1,9 @@
-import { createCreek } from './creek.js';
-import { crownGeometry, grassTuftGeometry } from './prairie-plants.js';
+import { hoofPan } from './audio-foley.js';
+import { createHoofEffects } from './hoof-effects.js';
+import { ridingStride, reunionStride, steerOnGround, balanceHorse, grazingContact, ridingUp } from './locomotion.js';
+import { createCreek, creekHeight } from './creek.js';
+import { isDirtTrail } from './living/place-paths.js';
+import { crownGeometry, grassTuftGeometry, foliageMaterial, movingPrairiePatches, prairieGroves, prairiePatches } from './prairie-plants.js';
 import * as THREE from 'three';
 import { directionAngle, nearestSafeTrailPoint } from './navigation.js';
 import { followCameraPosition, constrainCameraPosition } from './camera.js';
@@ -140,8 +144,30 @@ fill.position.set(50, 25, -40); scene.add(fill);
 const rim = new THREE.DirectionalLight(0xff9a52, 0.22);
 rim.position.set(-35, 12, -55); scene.add(rim);
 
+// A small orthographic map follows the rider. Only animated actors and
+// selected architecture cast into it. The low preset uses contact decals.
+scene.add(sun.target);
+sun.castShadow=true;
+sun.shadow.camera.left=sun.shadow.camera.bottom=-15;
+sun.shadow.camera.right=sun.shadow.camera.top=15;
+sun.shadow.camera.near=.5;
+sun.shadow.camera.far=290;
+sun.shadow.camera.updateProjectionMatrix();
+sun.shadow.bias=-.00035;
+sun.shadow.normalBias=.035;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+const sunOffset=new THREE.Vector3();
+function renderScene(){
+  if(!renderer.shadowMap.enabled){renderer.render(scene,camera);return;}
+  sunOffset.copy(sun.position);
+  sun.target.position.set(P.x,P.y+1,P.z);
+  sun.position.add(sun.target.position);
+  renderer.render(scene,camera);
+  sun.position.copy(sunOffset);
+  sun.target.position.set(0,0,0);
+}
 /* --- небо и дальний план --- */
-const sky = createPrairieSky(THREE, hashRand(0x78cc3));
+const sky = createPrairieSky(THREE);
 scene.add(sky);
 const skyUniforms = sky.material.uniforms;
 // The sunset adventures share one meadow and one sky, even when the
@@ -208,37 +234,97 @@ for (let i = 0; i < groundPositions.count; i++) {
   groundPositions.setXYZ(i, x, hAt(x,z), z);
   groundGeo.attributes.uv.setXY(i, .5 + x/GSIZE, .5 - z/GSIZE);
 }
+// The character stands on the same triangles that the GPU draws. Sampling
+// the analytic heights between vertices can leave a hoof below a convex bank
+// or a contact shadow under the main street.
+const cellWidth=GSIZE/GSEG;
+const cells=new Uint16Array(GSEG);
+// The outer apron uses wider cells. Lookup by original lattice interval so
+// clumps at its edge use the same triangles as the rider in the centre.
+for(let i=0,j=0;i<GSEG;i++){
+  const middle=((i+.5)/GSEG-.5)*GSIZE;
+  while(j+1<gridSize-1 && groundAxis[j+1]<middle)j++;
+  cells[i]=j;
+}
+function terrainSurface(x,z,normalOut){
+  const ix=cells[clamp(Math.floor((x+GSIZE*.5)/cellWidth),0,GSEG-1)];
+  const iz=cells[clamp(Math.floor((z+GSIZE*.5)/cellWidth),0,GSEG-1)];
+  const dx=groundAxis[ix+1]-groundAxis[ix],dz=groundAxis[iz+1]-groundAxis[iz];
+  const u=(x-groundAxis[ix])/dx,v=(z-groundAxis[iz])/dz,k=iz*gridSize+ix;
+  const a=groundPositions.getY(k),b=groundPositions.getY(k+gridSize);
+  const c=groundPositions.getY(k+gridSize+1),d=groundPositions.getY(k+1);
+  const lower=u+v<=1, slopeX=lower?d-a:c-b,slopeZ=lower?b-a:c-d;
+  if(normalOut)normalOut.set(-slopeX/dx,1,-slopeZ/dz).normalize();
+  return lower ? a+u*slopeX+v*slopeZ : c-(1-u)*slopeX-(1-v)*slopeZ;
+}
 groundGeo.computeVertexNormals();
 groundGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(groundPositions.count * 3), 3));
 paintLandscape(THREE, groundGeo, 1, riverX);
-const ground = new THREE.Mesh(groundGeo, new THREE.MeshLambertMaterial({
-  vertexColors: true, map: groundTexture(THREE, hashRand(0x571d)),
-}));
-scene.add(ground);
-const daylightGround = ground.material;
+const daylightGround = new THREE.MeshLambertMaterial({
+  vertexColors:true, map:groundTexture(THREE),
+});
+// Drawing the meadow as one mesh sends even the terrain behind the rider to
+// the GPU. Tiles share the original normals, colours, UVs and exact triangles.
+const groundTiles=[];
+const tileCells=20, groundIndex=groundGeo.index.array;
+const tilePoint=new THREE.Vector3();
+for(let row=0;row<gridSize-1;row+=tileCells){
+  for(let col=0;col<gridSize-1;col+=tileCells){
+    const lastRow=Math.min(row+tileCells,gridSize-1),lastCol=Math.min(col+tileCells,gridSize-1);
+    const indices=[],bounds=new THREE.Box3();
+    for(let iz=row;iz<=lastRow;iz++){
+      for(let ix=col;ix<=lastCol;ix++){
+        bounds.expandByPoint(tilePoint.fromBufferAttribute(groundPositions,iz*gridSize+ix));
+        if(iz===lastRow||ix===lastCol)continue;
+        const start=6*(iz*(gridSize-1)+ix);
+        for(let k=start;k<start+6;k++)indices.push(groundIndex[k]);
+      }
+    }
+    const geo=new THREE.BufferGeometry();
+    for(const [name,attr] of Object.entries(groundGeo.attributes))geo.setAttribute(name,attr);
+    geo.setIndex(indices);geo.boundingSphere=bounds.getBoundingSphere(new THREE.Sphere());
+    const tile=new THREE.Mesh(geo,daylightGround);
+    tile.name='PrairieGround';tile.receiveShadow=true;scene.add(tile);groundTiles.push(tile);
+  }
+}
+function setGroundMaterial(material){
+  for(const tile of groundTiles)tile.material=material;
+}
 let duskGround;
 
 /* --- вода --- */
 const windU = {value:0};
-const water = createCreek({size:GSIZE,riverX,riverWidth,heightAt:hAt,waterY:WATER_Y,clock:windU});
+const water = createCreek({size:GSIZE,riverX,riverWidth,heightAt:hAt,waterY:WATER_Y,clock:windU,sky:skyUniforms});
 scene.add(water);
 
-const ranges=createPrairieRanges(THREE, valleyRand); scene.add(ranges);
+const ranges=createPrairieRanges(THREE, valleyRand);
+ranges.add(prairieGroves(hAt,riverX,hashRand(0x778a)));
+scene.add(ranges);
 
 /* --- трава (инстансы с ветром) --- */
-let grass=null, grassCount=0, grassBase=[], grassAnchor=new THREE.Vector3(9999,0,9999);
+let grass=null, grassTiles=null, grassCount=0, grassBase=[], grassAnchor=new THREE.Vector3(9999,0,9999);
 function buildGrass(){
-  if(grass){ scene.remove(grass); grass.geometry.dispose(); grass.material.dispose(); grass=null; }
-  grassCount = [1450, 2500, 4850][S.quality];
+  if(grass){ scene.remove(grassTiles.group); grassTiles.dispose(); grass.geometry.dispose(); grass.material.dispose(); grass=null; }
+  grassCount = [1500, 2800, 4700][S.quality];
   const bg=grassTuftGeometry();
   const cols=[]; const pos=bg.attributes.position;
   const grassStyle=LANDSCAPE_STYLES[isDusk()?'evening':G.chapter];
-  const dark=new THREE.Color(grassStyle.grassDark).convertSRGBToLinear(), lite=new THREE.Color(grassStyle.grassLight).convertSRGBToLinear();
+  const pale=new THREE.Color(0xffffff);
+  const dark=new THREE.Color(grassStyle.grassDark).convertSRGBToLinear().lerp(pale,.24);
+  const lite=new THREE.Color(grassStyle.grassLight).convertSRGBToLinear().lerp(pale,.52);
   for(let i=0;i<pos.count;i++){ const t=clamp(pos.getY(i)/1.5,0,1);
     const c=dark.clone().lerp(lite,t*t); cols.push(c.r,c.g,c.b); }
   bg.setAttribute('color', new THREE.Float32BufferAttribute(cols,3));
-  const mat = new THREE.MeshLambertMaterial({vertexColors:true, side:THREE.DoubleSide});
+  const mat = foliageMaterial('bluestem');
+  const lightTuft=mat.onBeforeCompile;
   mat.onBeforeCompile = sh => {
+    lightTuft(sh);
+    sh.vertexShader=sh.vertexShader.replace('#include <uv_vertex>',`
+      #include <uv_vertex>
+      #ifdef USE_INSTANCING
+        vUv.x+=.5*step(.48,fract(dot(instanceMatrix[3].xz,vec2(.132,.275))));
+      #endif
+    `);
     sh.uniforms.uTime = windU;
     sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `
       #include <begin_vertex>
@@ -254,16 +340,14 @@ function buildGrass(){
     `);
   };
   grass = new THREE.InstancedMesh(bg, mat, grassCount);
-  grass.frustumCulled = false;
-  grass.visible=!isDusk();
+  grassTiles=movingPrairiePatches(grass,80);
+  grassTiles.group.visible=!isDusk();
   grassBase = [];
-  const random=hashRand(0x59b90), tint=new THREE.Color();
+  const random=hashRand(0x59b90);
   for(let i=0;i<grassCount;i++) {
-    grassBase.push({x:(random()-.5)*110,z:(random()-.5)*110,r:random()*TAU,s:.65+random()*.88});
-    const shade=random();
-    grass.setColorAt(i,tint.setRGB(.72+.28*shade,.79+.21*shade,.66+.34*(1-shade)));
+    grassBase.push({x:(random()-.5)*80,z:(random()-.5)*80,r:random()*TAU,s:.65+random()*.88,shade:random()});
   }
-  scene.add(grass);
+  scene.add(grassTiles.group);
   grassAnchor.set(9999,0,9999);
 }
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(),
@@ -276,12 +360,15 @@ function activeObstacles(){
   return isDusk()?valleyObstacles:G.phase==='rescue'?rescueObstacles:obstacles;
 }
 function refreshGrass(px,pz){
-  const F = 110;
+  const F = 80;
+  const groundUp=new THREE.Vector3(), up=new THREE.Vector3(0,1,0);
+  const fitSlope=new THREE.Quaternion(), tint=new THREE.Color();
+  let visible=0;
   for(let i=0;i<grassCount;i++){
     const b = grassBase[i];
     let x = ((b.x - px + F*0.5) % F + F) % F - F*0.5 + px;
     let z = ((b.z - pz + F*0.5) % F + F) % F - F*0.5 + pz;
-    const y = hAt(x,z);
+    const y = terrainSurface(x,z,groundUp);
     const route=activeLayout().route;
     let routeDistance=Infinity;
     for(let j=1;j<route.length;j++){
@@ -291,13 +378,18 @@ function refreshGrass(px,pz){
     }
     const street=G.phase==='living'&&((Math.abs(x-22)<16&&Math.abs(z+22)<22)||
       (Math.abs(x-58)<15&&Math.abs(z-12)<16)||(Math.abs(x-34)<24&&Math.abs(z-45)<12));
-    const hide = y < WATER_Y+0.25 || routeDistance<2 || street;
+    if(y<WATER_Y+.25 || routeDistance<2 || street)continue;
     const short=routeDistance<4 || Math.hypot(x-px,z-pz)<4;
-    _p.set(x, y, z); _e.set(0,b.r,0); _q.setFromEuler(_e);
-    _s.set(b.s, hide?0.01:b.s*(short?.25:.68)*(0.8+0.35*Math.sin(x*0.4+z*0.3)), b.s);
-    _m.compose(_p,_q,_s); grass.setMatrixAt(i,_m);
+    _p.set(x, y-.018, z); _e.set(0,b.r,0); _q.setFromEuler(_e);
+    _q.premultiply(fitSlope.setFromUnitVectors(up,groundUp));
+    const patch = .83 + .31*Math.sin(x*.22+Math.sin(z*.18)*1.7);
+    const width = b.s * patch;
+    _s.set(width,b.s*(short?.55:.90)*patch,width);
+    _m.compose(_p,_q,_s);grass.setMatrixAt(visible,_m);
+    grass.setColorAt(visible++,tint.setRGB(.72+.28*b.shade,.79+.21*b.shade,.66+.34*(1-b.shade)));
   }
-  grass.instanceMatrix.needsUpdate = true;
+  grass.count=visible;
+  grassTiles.update(px,pz);
   grassAnchor.set(px,0,pz);
 }
 
@@ -315,7 +407,7 @@ function refreshGrass(px,pz){
     const k = y<WATER_Y+0.4?0.01:(0.65+valleyRand()*0.8);
     _s.set(k,k,k); _m.compose(_p,_q,_s); im.setMatrixAt(i,_m);
   }
-  scene.add(im);
+  scene.add(prairiePatches(im,22));
 })();
 
 /* ================================================================
@@ -547,7 +639,7 @@ for(let i=0;i<18;i++){
 }
 
 for(const [geometry,pieces] of propBatches){
-  const material=new THREE.MeshLambertMaterial({vertexColors:!!geometry.attributes.color});
+  const material=geometry===valleyCrown ? foliageMaterial() : new THREE.MeshLambertMaterial({vertexColors:!!geometry.attributes.color});
   const mesh=new THREE.InstancedMesh(geometry,material,pieces.length);
   const tint=new THREE.Color();
   pieces.forEach(({matrix,hex},i)=>{
@@ -559,19 +651,21 @@ for(const [geometry,pieces] of propBatches){
 propBatches.clear();
 
 /* --- следы копыт --- */
-const trackPool=[];
-(function(){
-  const g = new THREE.CircleGeometry(0.19,7); g.rotateX(-Math.PI/2);
-  for(let i=0;i<48;i++){
-    const m = new THREE.Mesh(g, M.dark.clone());
-    m.visible=false; scene.add(m); trackPool.push(m);
-  }
-})();
-let trackIdx=0, trackTimer=0;
-function dropTrack(x,z,side){
-  const m = trackPool[trackIdx=(trackIdx+1)%trackPool.length];
-  m.position.set(x+side*0.5, hAt(x,z)+0.05, z);
-  m.material.opacity=0.55; m.visible=true; m.userData.life=8;
+const hoofEffects=createHoofEffects(THREE,scene);
+function markFoot(contact, speed=P.speed){
+  const sin=Math.sin(P.heading),cos=Math.cos(P.heading);
+  const fore=contact.front?.91:-1.02, side=contact.side*.40;
+  const x=contact.x??P.x+sin*fore+cos*side,z=contact.z??P.z+cos*fore-sin*side;
+  const ground=ridingHeight(x,z);
+  const surfaceY=creekHeight(z,water.position.y);
+  const onDeck=G.phase==='living' && ground-terrainSurface(x,z)>.12;
+  const wet=!onDeck && ground<surfaceY && Math.abs(x-riverX(z))<riverWidth(z);
+  const surface=onDeck?'hard':wet?'water':hoofSurface(x,z);
+  const view=camera.matrixWorld.elements;
+  contact.pan=hoofPan(x-P.x,z-P.z,view[0],view[2]);
+  if(G.phase==='living')living.step(surface,speed,contact);
+  else A.playStep(surface,speed,contact);
+  if(!onDeck)hoofEffects.strike(x,wet?surfaceY:ground,z,normalAt(x,z),P.heading,speed,wet);
 }
 
 /* --- след табуна (задание 1) --- */
@@ -668,18 +762,19 @@ function soundAt({cue,x,z,note=0}){
   const pan=(dx*Math.cos(cam.yaw)-dz*Math.sin(cam.yaw))/Math.max(d,1);
   void A.playAccent(cue,pan,note,d);
 }
-function hoofSurface(){
-  const bank=Math.abs(P.x-riverX(P.z));
-  if(bank<riverWidth(P.z)+3)return 'sand';
-  if(hAt(P.x,P.z)>17)return 'hard';
-  const route=activeLayout().route;
-  const trail=nearestSafeTrailPoint(route,P.x,P.z,()=>true);
-  return trail && Math.hypot(P.x-trail[0],P.z-trail[1])<2.6?'ground':'grass';
+function hoofSurface(x,z){
+  const bank=Math.abs(x-riverX(z));
+  if(bank<riverWidth(z)+(G.phase==='living'?2:3))return 'sand';
+  if(G.phase==='living')return isDirtTrail(x,z)?'ground':'grass';
+  if(hAt(x,z)>17)return 'hard';
+  const trail=nearestSafeTrailPoint(activeLayout().route,x,z,()=>true);
+  return trail && Math.hypot(x-trail[0],z-trail[1])<2.6?'ground':'grass';
 }
 const SFX={
   pick(){A.playChime('pick');},quest(){A.playChime('quest');},trust(){A.playChime('trust');},
-  jump(){A.playEffect('foliage',{gain:.25});},land(){A.playStep(hoofSurface(),7);},
-  step(){A.playStep(hoofSurface(),P.speed);},snap(){A.playEffect('branch-creak',{gain:.5});},
+  jump(){if(G.phase!=='living')A.playEffect('foliage',{gain:.25});},
+  land(){markFoot({front:true,side:0,strength:1},Math.max(7,P.speed));},
+  snap(){A.playEffect('branch-creak',{gain:.5});},
   neigh(){A.playEffect('horse-call',{gain:.55});}
 };
 
@@ -701,7 +796,7 @@ function joyLayout(){
 window.addEventListener('resize', ()=>{ clearInput(); joyLayout(); resize(); });
 
 function onDown(e){
-  if(G.paused) return;
+  if(G.paused || G.phase==='cine') return;
   const t = e.target;
   if(t.closest && t.closest('.btn')) return;
   if(e.pointerType==='mouse' && e.button!==0) return;
@@ -796,19 +891,24 @@ window.addEventListener('keyup',e=>{ keys[e.code]=false; });
 /* ================================================================
    7. КАМЕРА
    ================================================================ */
-const cam = { yaw:Math.PI, pitch:0.22, dist:11.5, manual:0, pos:new THREE.Vector3(), look:new THREE.Vector3() };
+const cam = { yaw:Math.PI, pitch:0.22, dist:11.5, manual:0, reunionPan:0, pos:new THREE.Vector3(), look:new THREE.Vector3() };
 
 /* ================================================================
    8. ЛОГИКА ГЕРОЯ
    ================================================================ */
 const P = {
   x:20, z:24, y:hAt(20,24), heading:Math.PI, speed:0, vy:0, grounded:true,
-  gait:0, gaitPhase:0, lastStep:0
+  gait:0, gaitPhase:0, lastStep:0, yawRate:0, airX:0, airZ:0, balance:{roll:0,pitch:0}
 };
+function ridingHeight(x,z){
+  return G.phase==='living' && living ? living.heightAt(x,z) : terrainSurface(x,z);
+}
 function resetTo(x,z){
-  P.x=x; P.z=z; P.y=hAt(x,z); P.vy=0; P.speed=0; P.grounded=true;
+  cam.reunionPan=0;
+  P.yawRate=P.airX=P.airZ=P.balance.roll=P.balance.pitch=0;
+  P.x=x; P.z=z; P.y=ridingHeight(x,z); P.vy=0; P.speed=0; P.grounded=true;
   horse.position.set(x,P.y,z);
-  slopeQ.setFromUnitVectors(slopeUp,normalAt(x,z));
+  slopeQ.setFromUnitVectors(slopeUp,ridingUp(normalAt(x,z),P.heading));
   headingQ.setFromAxisAngle(slopeUp,P.heading);slopeQ.multiply(headingQ);horse.quaternion.copy(slopeQ);
   cam.yaw=P.heading+Math.PI; cam.manual=0;
   cameraLookPoint();
@@ -817,9 +917,10 @@ function resetTo(x,z){
 }
 function cameraLookPoint(){
   cam.look.set(P.x,P.y+2.4,P.z);
-  if(G.phase==='done'){
-    cam.look.x+=Math.cos(cam.yaw)*3.5;
-    cam.look.z-=Math.sin(cam.yaw)*3.5;
+  const offset=G.phase==='done' ? 3.5 : cam.reunionPan;
+  if(offset){
+    cam.look.x+=Math.cos(cam.yaw)*offset;
+    cam.look.z-=Math.sin(cam.yaw)*offset;
   }
 }
 
@@ -917,7 +1018,7 @@ function renderLog(){
     return;
   }
   QUESTS.forEach((q,i)=>{
-    const done = i<G.quest, now = i===G.quest;
+    const done = G.phase==='epilogue' || i<G.quest, now = !done && i===G.quest;
     const d = document.createElement('div');
     d.className='quest'+(done?' done':'')+(now?' now':'');
     d.innerHTML = `<div class="mk">${done?'✓':(i+1)}</div>
@@ -1168,6 +1269,13 @@ document.querySelectorAll('.seg button').forEach(b=>{
     b.classList.add('sel'); S.quality=+b.dataset.q; applyQuality(); });
 });
 function applyQuality(){
+  renderer.shadowMap.enabled=S.quality>0;
+  const resolution=S.quality===2?1024:512;
+  if(sun.shadow.mapSize.x!==resolution){
+    sun.shadow.mapSize.set(resolution,resolution);
+    sun.shadow.map?.dispose();
+    sun.shadow.map=null;
+  }
   const mobileCap = /iPad|iPhone|Android|Mobile/.test(navigator.userAgent) ? 1.35 : 2;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, [1,1.35,Math.min(1.75,mobileCap)][S.quality]));
   buildGrass(); refreshGrass(P.x,P.z);
@@ -1226,7 +1334,7 @@ function resetWorld(){
   foal.visible=true; foal.userData.runAway=false; foal.position.set(-52,hAt(-52,-36),-36);
   originalBranches.forEach(b=>branchGroup.add(b)); branchGroup.visible=true;
   apples.forEach((a,i)=>{a.userData.taken=!CHAPTERS[G.chapter].apples[i];a.visible=!a.userData.taken;});
-  herd.visible=false; trackPool.forEach(t=>t.visible=false);
+  herd.visible=false; hoofEffects.clear();
   ['#dialog','#hint','#toast','#cine','#fadeOut'].forEach(id=>$(id).classList.remove('on'));
   G.timeOfDay=CHAPTERS[G.chapter].timeOfDay; cam.pitch=0.22; cam.dist=11.5; cam.manual=0;
 }
@@ -1273,7 +1381,7 @@ function startGame(cont,chapter=1,storyOnly=false){
   }
   pauseGame(false); updateTracker(); saveCheckpoint();
   $('#btnSkipTutorial').hidden=G.phase!=='tutorial';
-  hint(G.phase==='tutorial'?TUT[G.tutStep].s:QUESTS[G.quest]?.s || 'Подойди к Алексу.');
+  if(G.phase!=='epilogue') hint(G.phase==='tutorial'?TUT[G.tutStep].s:QUESTS[G.quest]?.s || 'Подойди к Алексу.');
 }
 let rescueStarting=false,rescueSaveTimer=0,winDelay=0;
 let bell=null,valley=null,trails=null,valleyObstacles=[],valleySaveTimer=0;
@@ -1282,8 +1390,8 @@ scene.add(meadow);
 function stopValley(){
   valley?.stop();trails?.stop();bell?.stop();bellPanel.clear();
   meadow.visible=false;
-  ground.material=daylightGround;
-  if(grass)grass.visible=true;
+  setGroundMaterial(daylightGround);
+  if(grassTiles)grassTiles.group.visible=true;
   ranges.visible=true;
   $('#hud').classList.remove('valley','trails','bell','is-shot');
   skyUniforms.dusk.value=skyUniforms.night.value=0;
@@ -1315,8 +1423,8 @@ function startValley(cont=false,night=false,ford=false){
   meadow.visible=true;
   duskGround.userData.setCast(actors,night);
   configureChapter(1,'evening');resetWorld();
-  ground.material=duskGround;
-  if(grass)grass.visible=false;
+  setGroundMaterial(duskGround);
+  if(grassTiles)grassTiles.group.visible=false;
   G.timeOfDay=.76;G.playTime=cont?saved?.playTime||0:0;G.trust=100;G.staminaMax=G.stamina=140;G.jumpPower=9.8;
   storyWorld.groups.root.visible=herdTrail.visible=ranges.visible=false;
   alex.visible=foal.visible=herd.visible=branchGroup.visible=false;
@@ -1402,6 +1510,7 @@ function toMenu(){
   saveCheckpoint(); pauseGame(true); $('#hud').classList.remove('on');
   ['#pause','#map','#log','#settings','#finish','#rescueFinish','#valleyFinish','#trailsFinish','#bellFinish','#chapters'].forEach(id=>screen(id,false));
   screen('#start',true); $('#cine').classList.remove('on'); G.phase='menu';rescue.stop();stopValley();renderChapters();
+  poseTitleScene();
 }
 function finishTutorial(){
   if(G.phase!=='tutorial') return;
@@ -1504,16 +1613,19 @@ let CINE=CHAPTERS[1].cinematic;
 function startFinale(){
   G.quest=QUESTS.length-1; saveCheckpoint();
   G.phase='cine';cineT=0;cineStep=-1;
+  storyWorld.setQuest(-1);
+  $('#hud').classList.remove('on');
+  $('#hint').classList.remove('on');
   $('#cineText').classList.remove('on');
   $('#cineText').textContent=QUESTS[G.quest].lines?.[0]?.text||'';
   $('#cineText').classList.toggle('on',S.subs);
   $('#dialog').classList.remove('on');
   cineStart.set(P.x,P.y,P.z);
-  cineRunDuration=Math.max(1.2,Math.hypot(97-P.x,-94-P.z)/10);
+  cineRunDistance=Math.hypot(97-P.x,-94-P.z);
   if(G.chapter===3){P.heading=Math.atan2(97-P.x,-94-P.z);}
   $('#cine').classList.add('on');
   herd.visible=true;
-  IN.move.set(0,0); IN.gallop=false;
+  clearInput();
   P.speed=0;
   SFX.neigh();
 }
@@ -1530,6 +1642,7 @@ applyQuality(); resize(); joyLayout();
 refreshGrass(P.x,P.z);
 
 const clock = new THREE.Clock();
+let menuElapsed=0;
 function animate(){
   requestAnimationFrame(animate);
   // Slow rendering must not slow the walk to the ford. Limit catch-up after
@@ -1543,13 +1656,20 @@ function animate(){
     if(panel!==animate.lastPanel||animate.width!==innerWidth||animate.height!==innerHeight)animate.hold=0;
     animate.lastPanel=panel;animate.width=innerWidth;animate.height=innerHeight;
   }else animate.lastPanel=null;
-  if(G.phase==='menu' && renderer.info.render.frame>0)return;
+  if(G.phase==='menu'){
+    menuElapsed+=elapsed;
+    if(menuElapsed<1/15 && renderer.info.render.frame>0)return;
+    drawTitleScene(Math.min(menuElapsed,.12));
+    menuElapsed=0;
+    renderScene();
+    return;
+  }
   const dt=G.paused && G.phase!=='menu'?0:elapsed;
   const steps=Math.max(1,Math.ceil(dt/0.05));
   let companionFrame;
   for(let i=0;i<steps;i++) companionFrame=updateWorld(dt/steps);
   updateFrame(dt,companionFrame);
-  renderer.render(scene,camera);
+  renderScene();
 }
 
 function updateWorld(dt){
@@ -1590,7 +1710,8 @@ function updateWorld(dt){
   const collisionObjects=activeObstacles();
 
   /* --- скорость и направление --- */
-  let target = 0;
+  let target = 0, headingError=0;
+  const previousHeading=P.heading, previousSpeed=P.speed;
   const guided=G.phase==='living'&&canMove?living.steer(dt,mag):null;
   if(guided!==null)target=guided;
   else if(canMove && mag>0.12){
@@ -1600,13 +1721,23 @@ function updateWorld(dt){
     if(G.phase==='meet' && Math.hypot(P.x-alex.position.x,P.z-alex.position.z)<14) target=Math.min(target,3.0);
     const camDir = Math.atan2(-mvx, -mvy);
     const want = cam.yaw + Math.PI + camDir;
-    let diff = turnDelta(want-P.heading);
-    const turnRate = lerp(3.4, 1.7, clamp(P.speed/12,0,1));
-    P.heading += clamp(diff, -turnRate*dt, turnRate*dt);
+    headingError=turnDelta(want-P.heading);
+    if(P.grounded)P.heading=steerOnGround(P.heading,P.yawRate,want,P.speed,dt);
     if(wantGallop) G.stamina = Math.max(0, G.stamina - 20*dt);
   }
   if(target < 7) G.stamina = Math.min(G.staminaMax, G.stamina + (target<0.5?26:13)*dt);
-  P.speed = lerp(P.speed, target, dt*(target>P.speed?3.2:5.0));
+  const forwardX=Math.sin(P.heading),forwardZ=Math.cos(P.heading);
+  const grade=canMove && (target>0 || P.speed>0)
+    ? (ridingHeight(P.x+.85*forwardX,P.z+.85*forwardZ)-ridingHeight(P.x-.85*forwardX,P.z-.85*forwardZ))/1.7 : 0;
+  if(P.grounded)P.speed=ridingStride(P.speed,target,grade,headingError,dt);
+  P.yawRate=dt>0?turnDelta(P.heading-previousHeading)/dt:0;
+  balanceHorse(P.balance,dt>0?(P.speed-previousSpeed)/dt:0,P.yawRate,P.speed,P.grounded,dt);
+  // Keep the run-up velocity through flight, including when the player lets
+  // go. Ground speed follows the surface distance along the incline.
+  if(P.grounded){
+    const horizontal=P.speed/Math.hypot(1,grade);
+    P.airX=forwardX*horizontal;P.airZ=forwardZ*horizontal;
+  }
 
   /* --- прыжок --- */
   if(IN.jump){
@@ -1627,29 +1758,30 @@ function updateWorld(dt){
 
   /* --- перемещение --- */
   if(canMove || !P.grounded){
-    let nx = P.x + Math.sin(P.heading)*P.speed*dt;
-    let nz = P.z + Math.cos(P.heading)*P.speed*dt;
+    let nx = P.x + P.airX*dt;
+    let nz = P.z + P.airZ*dt;
     let blocked=false;
     for(const o of collisionObjects){
       if(o.active===false)continue;
       const d = Math.hypot(nx-o.x, nz-o.z);
       if(d < o.r+1.1 && P.y < o.top){
-        // A grazing touch should slide around an arch, even at a slow walk.
-        if((G.phase==='living'||isDusk() && duskEpisode().obstacles.includes(o)) && d>.001){
+        const slide=d>.001 && (G.phase==='living' || (isDusk() && duskEpisode().obstacles.includes(o))
+          || (P.grounded && grazingContact(nx-P.x,nz-P.z,(nx-o.x)/d,(nz-o.z)/d)));
+        if(slide){
           const radius=(o.r+1.101)/d;
           nx=o.x+(nx-o.x)*radius; nz=o.z+(nz-o.z)*radius;
         } else { blocked=true; break; }
       }
     }
     if(!blocked){ P.x = clamp(nx,-105,105); P.z = clamp(nz,-105,105); }
-    else P.speed *= 0.35;
+    else {P.speed*=.35;P.airX*=.35;P.airZ*=.35;}
   }
-  const gh = hAt(P.x,P.z);
+  const gh = ridingHeight(P.x,P.z);
   if(!P.grounded){
     P.vy -= 22*dt; P.y += P.vy*dt;
     if(P.y <= gh){ P.y=gh; P.vy=0; P.grounded=true; SFX.land(); }
   } else {
-    P.y = lerp(P.y, gh, clamp(dt*14,0,1));
+    P.y = gh;
   }
   // глубокая вода — мягкий возврат
   if(gh < WATER_Y-0.55 && P.grounded){
@@ -1660,8 +1792,10 @@ function updateWorld(dt){
 
   horse.position.set(P.x,P.y,P.z);
   horse.userData.travelHeading=P.heading;
-  slopeQ.setFromUnitVectors(slopeUp,normalAt(P.x,P.z));
+  slopeQ.setFromUnitVectors(slopeUp,ridingUp(normalAt(P.x,P.z),P.heading));
   headingQ.setFromAxisAngle(slopeUp,P.heading);slopeQ.multiply(headingQ);
+  weightEuler.set(P.balance.pitch,0,P.balance.roll);
+  slopeQ.multiply(weightQ.setFromEuler(weightEuler));
   horse.quaternion.slerp(slopeQ,clamp(dt*8,0,1));
 
   /* --- анимация лошади --- */
@@ -1692,16 +1826,14 @@ function updateWorld(dt){
   hu.tail.rotation.z = Math.sin(windU.value*1.3)*0.12;
 
   /* --- шаги и следы --- */
-  if(P.grounded && sp>0.6){
-    const step = Math.floor(P.gaitPhase*2);
+  if(!horse.userData.hoofContacts && P.grounded && sp>.6){
+    const step=Math.floor(P.gaitPhase*2);
     if(step!==P.lastStep){
-      P.lastStep=step; SFX.step();
-      dropTrack(P.x - Math.sin(P.heading)*1.4, P.z - Math.cos(P.heading)*1.4, (step%2)?0.4:-0.4);
+      P.lastStep=step;
+      markFoot({side:step%2?1:-1,front:step%4>1});
     }
   }
-  trackPool.forEach(t=>{ if(t.visible){ t.userData.life-=dt;
-    t.material.opacity = clamp(t.userData.life/8,0,1)*0.55;
-    if(t.userData.life<=0) t.visible=false; } });
+  hoofEffects.update(dt);
 
   const companionFrame=companionScenes.update(dt,{chapter:G.chapter,phase:G.phase,player:P,foalFreed:G.foalFreed,paused:G.paused});
 
@@ -1776,7 +1908,7 @@ function updateWorld(dt){
   });
 
   /* --- трава --- */
-  if(grass?.visible && Math.hypot(P.x-grassAnchor.x, P.z-grassAnchor.z) > 10) refreshGrass(P.x,P.z);
+  if(grassTiles?.group.visible && Math.hypot(P.x-grassAnchor.x, P.z-grassAnchor.z) > 10) refreshGrass(P.x,P.z);
 
   /* --- вода --- */
   water.position.y = WATER_Y + Math.sin(windU.value*0.9)*0.035;
@@ -1789,6 +1921,7 @@ function updateWorld(dt){
     let diff = turnDelta(P.heading+Math.PI-cam.yaw);
     cam.yaw += diff*clamp(dt*1.5*clamp(sp/6,0,1),0,0.2);
   }
+  if(G.phase==='epilogue') cam.reunionPan*=Math.exp(-dt*3);
   cameraLookPoint();
   const desired=followCameraPosition(P,cam.yaw,cam.pitch,cam.dist,sp);
   if(isDusk()){
@@ -1873,13 +2006,21 @@ function updateWorld(dt){
       const el=$('#cineText');el.textContent=CINE[step];el.classList.toggle('on',S.subs);
       if(S.voice)speech.character(currentCue());
     }
-    cam.yaw+=dt*(G.chapter===3?.08:.12); cam.pitch=lerp(cam.pitch,.19,dt);
-    cam.dist=lerp(cam.dist,G.chapter===3?14:13,dt*.8);
+    if(G.chapter!==3) cam.yaw+=dt*.12;
+    else {
+      // Let the family settle into a three-quarter view before the finish
+      // panel appears. Leave room on the right and keep Alex in the shot.
+      const remaining=(CINE.length+1)*4.65-cineT;
+      cam.reunionPan=3.5*(1-THREE.MathUtils.smoothstep(remaining,1,7));
+      cam.yaw+=turnDelta(.64-cam.yaw)*(1-Math.exp(-dt*.21));
+    }
+    cam.pitch=lerp(cam.pitch,.19,dt);
+    cam.dist=lerp(cam.dist,G.chapter===3?14+5*cam.reunionPan/3.5:13,dt*.8);
     if(G.chapter===3){
-      const t=clamp(cineT/cineRunDuration,0,1);
-      P.x=lerp(cineStart.x,97,t); P.z=lerp(cineStart.z,-94,t); P.y=hAt(P.x,P.z);
-      P.speed=t<1?10:0; horse.position.set(P.x,P.y,P.z);horse.userData.travelHeading=P.heading;
-      slopeQ.setFromUnitVectors(slopeUp,normalAt(P.x,P.z));
+      const {progress:t,speed}=reunionStride(cineRunDistance,cineT);
+      P.x=lerp(cineStart.x,97,t); P.z=lerp(cineStart.z,-94,t); P.y=ridingHeight(P.x,P.z);
+      P.speed=speed; horse.position.set(P.x,P.y,P.z);horse.userData.travelHeading=P.heading;
+      slopeQ.setFromUnitVectors(slopeUp,ridingUp(normalAt(P.x,P.z),P.heading));
       headingQ.setFromAxisAngle(slopeUp,P.heading);slopeQ.multiply(headingQ);
       horse.quaternion.slerp(slopeQ,clamp(dt*8,0,1));
       const formation=companionFrame.formation || companionScenes.reunionGoals();
@@ -1897,16 +2038,23 @@ function updateWorld(dt){
   return companionFrame;
 }
 
+function playFootfalls(dt){
+  if(dt>0 && P.grounded && !G.paused){
+    for(const contact of horse.userData.hoofContacts||[])markFoot(contact);
+  }
+}
+
 function updateFrame(dt,companionFrame){
   if(G.phase==='living'){
     beacon.visible=false;
     living.frame(dt);
     if(P.grounded)horse.position.y=Math.max(P.y,living.heightAt(P.x,P.z));
     cast.update(dt,{speed:P.speed,grounded:P.grounded,phase:G.phase,gesture:!P.speed?'sniff':undefined});
-    contactShadows.update();return;
+    playFootfalls(dt);
+    contactShadows.update(renderer.shadowMap.enabled && !isDusk());return;
   }
   if(isDusk() && G.paused && $(duskFinish()).classList.contains('on'))return;
-  A.setEnvironment({chapter:G.chapter,creek:clamp(1-Math.abs(P.x-riverX(P.z))/26,0,1),movement:clamp(P.speed/12,0,1)});
+  A.setEnvironment({dt,chapter:G.chapter,creek:clamp(1-Math.abs(P.x-riverX(P.z))/26,0,1),movement:clamp(P.speed/12,0,1)});
   if(!G.paused && S.voice)speech.tick(dt);
   updateVoiceCaption();
 
@@ -1927,26 +2075,53 @@ function updateFrame(dt,companionFrame){
   if(dlgT>0){ dlgT-=dt; if(dlgT<=0) $('#dialog').classList.remove('on'); }
 
   alignCompanion(foal,dt); herd.children.forEach(h=>alignCompanion(h,dt));
-  contactShadows.update();
   storyWorld.update(dt);
   cast.update(dt,{speed:P.speed,grounded:P.grounded,phase:G.phase,
     gesture:companionFrame.gestures.hero,foalGesture:companionFrame.gestures.foal,
     parentGesture:companionFrame.gestures.parent,foalFreed:G.foalFreed,
     herdGesture:G.phase==='cine' && G.chapter===3?'sniff':'graze',
     alexGesture:companionFrame.gestures.alex ?? (G.phase==='meet' && G.trust>=35?'offer':G.phase==='epilogue'?'wave':undefined)});
+  contactShadows.update(renderer.shadowMap.enabled && !isDusk());
+  playFootfalls(dt);
   if(isDusk() && !G.paused)duskEpisode().pose(dt);
   updateGuidance();
 }
 
 /* --- фон главного меню: живая сцена как на референсе --- */
-(function menuPose(){
-  camera.position.set(26, hAt(26,32)+4.4, 33);
-  cam.yaw = Math.PI*0.86; cam.pitch=0.16; cam.dist=10;
-  alex.visible=true; alex.position.set(17.6, hAt(17.6,22.6), 22.6);
-  alex.rotation.y = Math.PI*0.75;
-  alex.userData.arms[1].rotation.x = -1.3;
-  G.timeOfDay = 0.30;
-})();
+// The main menu uses the actual animated cast. Keep this view separate from
+// quest simulation and the saved player position.
+function poseTitleScene(){
+  hoofEffects.clear();
+  chapterLight(1);
+  setGroundMaterial(daylightGround);
+  paintLandscape(THREE,groundGeo,1,riverX);
+  storyWorld.groups.root.visible=false;
+  alex.visible=foal.visible=herd.visible=herdTrail.visible=branchGroup.visible=false;
+  apples.forEach(a=>a.visible=false);
+  beacon.visible=false;
+  P.x=32;P.z=30;P.y=terrainSurface(P.x,P.z);P.heading=-.29;P.speed=0;P.grounded=true;
+  horse.position.set(P.x,P.y,P.z);
+  slopeQ.setFromUnitVectors(slopeUp,ridingUp(normalAt(P.x,P.z),P.heading));
+  horse.quaternion.copy(slopeQ.multiply(headingQ.setFromAxisAngle(slopeUp,P.heading)));
+  horse.userData.travelHeading=P.heading;
+  sun.position.set(62,44,55);
+  sun.intensity=1.32;hemi.intensity=.85;
+  skyUniforms.sunDir.value.copy(sun.position).normalize();
+  refreshGrass(P.x,P.z);
+}
+function drawTitleScene(dt){
+  windU.value+=dt;
+  skyUniforms.drift.value=(windU.value*.000065)%1;
+  const angle=1.26+Math.sin(windU.value*.09)*.055;
+  const distance=camera.aspect>1.8?9.8:8.65;
+  const side=.203*2*distance*Math.tan(THREE.MathUtils.degToRad(camera.fov)*.5)*camera.aspect;
+  const x=P.x-Math.cos(angle)*side,z=P.z+Math.sin(angle)*side;
+  const cx=x+Math.sin(angle)*distance,cz=z+Math.cos(angle)*distance;
+  camera.position.set(cx,Math.max(hAt(cx,cz)+1.1,P.y+2.46),cz);
+  camera.lookAt(x,P.y+2.05,z);
+  cast.update(dt,{speed:0,grounded:true,phase:'menu'});
+  contactShadows.update(renderer.shadowMap.enabled && !isDusk());
+}
 
 const beacon=new THREE.Group();
 const ring=new THREE.Mesh(new THREE.RingGeometry(1.8,2.1,32),new THREE.MeshBasicMaterial({color:0xf2c65b,side:THREE.DoubleSide,transparent:true,opacity:.85,depthWrite:false}));
@@ -2000,8 +2175,8 @@ if((import.meta.env.DEV || __TEST_MODE__) && ['localhost','127.0.0.1'].includes(
 }
 
 const cineStart=new THREE.Vector3();
-let cineRunDuration=2;
-const cast=attachCharacters({THREE,horse,foal,herd,alex});
+let cineRunDistance=0;
+const cast=attachCharacters({THREE,horse,foal,herd,alex,groundHeight:ridingHeight});
 const companionScenes=createCompanionScenes({THREE,horse,foal,alex,herd,hAt,
   isSafeGoal:goal=>!obstacles.some(o=>Math.hypot(goal.x-o.x,goal.z-o.z)<o.r+goal.radius+.2 && goal.y<o.top)});
 const rescue=createHerdRescue({THREE,scene,hAt,normalAt,makeHorse,onEvent:onRescueEvent});
@@ -2019,6 +2194,7 @@ function moveCompanionTo(actor,goal,dt){
   }else if(goal.heading!==undefined){if(actor===alex)actor.rotation.y=goal.heading;else actor.userData.travelHeading=goal.heading;}
   actor.position.y=hAt(actor.position.x,actor.position.z);
 }
+const weightEuler=new THREE.Euler(),weightQ=new THREE.Quaternion();
 const slopeUp=new THREE.Vector3(0,1,0),slopeQ=new THREE.Quaternion(),headingQ=new THREE.Quaternion();
 function alignCompanion(actor,dt){
   if(!dt || !actor.visible) return;
@@ -2026,17 +2202,19 @@ function alignCompanion(actor,dt){
   headingQ.setFromAxisAngle(slopeUp,actor.userData.travelHeading ?? actor.rotation.y);
   slopeQ.multiply(headingQ);actor.quaternion.slerp(slopeQ,Math.min(1,dt*8));
 }
-const contactShadows=createContactShadows(THREE,scene,[{actor:horse,width:2.8,length:4.2},{actor:foal,width:1.5,length:2.3},{actor:alex,width:1.1,length:1.1},...herd.children.map(actor=>({actor,width:2.6,length:3.8}))],hAt,normalAt,sun);
+const contactShadows=createContactShadows(THREE,scene,[{actor:horse,width:2.8,length:4.2},{actor:foal,width:1.5,length:2.3},{actor:alex,width:1.1,length:1.1},...herd.children.map(actor=>({actor,width:2.6,length:3.8}))],ridingHeight,normalAt,sun);
 function configureChapter(id,style=id){
   G.chapter=id; QUESTS=CHAPTERS[id].quests; CINE=CHAPTERS[id].cinematic;
   cameraBlocks.splice(0,cameraBlocks.length,...obstacles,...cameraCanopies,...storyWorld.cameraObstacles(id));
   chapterLight(style);
   paintLandscape(THREE,groundGeo,style,riverX);
   if(grass){
-    const tones=LANDSCAPE_STYLES[style],dark=new THREE.Color(tones.grassDark).convertSRGBToLinear(),light=new THREE.Color(tones.grassLight).convertSRGBToLinear();
+    const tones=LANDSCAPE_STYLES[style],pale=new THREE.Color(0xffffff);
+    const dark=new THREE.Color(tones.grassDark).convertSRGBToLinear().lerp(pale,.24);
+    const light=new THREE.Color(tones.grassLight).convertSRGBToLinear().lerp(pale,.52);
     const p=grass.geometry.attributes.position,c=grass.geometry.attributes.color,tint=new THREE.Color();
     for(let i=0;i<p.count;i++){const t=clamp(p.getY(i)/1.5,0,1);tint.copy(dark).lerp(light,t*t);c.setXYZ(i,tint.r,tint.g,tint.b);}
-    c.needsUpdate=true;
+    grassTiles.recolor();
   }
   storyWorld.setChapter(id);
   const positions=CHAPTERS[id].apples;
@@ -2110,7 +2288,9 @@ function finishChapter(){
   $('#finishDetails').open=false;
   $('#btnEpilogue').hidden=G.chapter!==3; screen('#finish',true);G.phase='done';pauseGame(true);
   $('#btnRescueFinish').hidden=G.chapter!==3;
-  cam.dist=G.chapter===3?19:16;cam.pitch=.32;cameraLookPoint();
+  if(G.chapter===3){cam.dist=19;cam.pitch=.19;cam.reunionPan=3.5;}
+  else {cam.dist=16;cam.pitch=.32;}
+  cameraLookPoint();
   cam.pos.copy(constrainCameraPosition(cam.look,followCameraPosition(P,cam.yaw,cam.pitch,cam.dist),hAt,cameraBlocks));
   camera.position.copy(cam.pos);camera.lookAt(cam.look);
 }
@@ -2123,7 +2303,10 @@ function revealGame(){
   if(loadingDone) return;loadingDone=true;clearInterval(li);$('#loadBar').style.width='100%';
   const loading=$('#loading');if(loading){loading.style.opacity=0;setTimeout(()=>loading.remove(),500);}
 }
-cast.ready.then(revealGame);
+cast.ready.then(()=>{
+  for(const actor of [horse,foal,alex,herd])actor.traverse(part=>{if(part.isSkinnedMesh)part.castShadow=true;});
+  revealGame();
+});
 // If the network stalls, the original playable models remain available.
 setTimeout(revealGame,15000);
 function livingLabel(){
@@ -2140,12 +2323,12 @@ $('#btnLiving').onclick=()=>{
   if(G.phase!=='menu')return;
   pauseGame(true);rescue.stop();stopValley();
   configureChapter(1);resetWorld();
-  living??=createLivingWorld({THREE,scene,hAt,riverX,riverWidth,player:P,settings:S,legacy:G,storage,
+  living??=createLivingWorld({THREE,scene,hAt,groundHeight:terrainSurface,riverX,riverWidth,player:P,settings:S,legacy:G,storage,
     hemi,sun,camera,cam,skyUniforms,windU,makeHorse,resetTo,asset:path=>import.meta.env.BASE_URL+path,
     setPause:value=>{G.paused=value;clearInput();$('#hud').classList.toggle('lw-reading',value);},
     leave:leaveLiving,jump:()=>{IN.jump=true;}});
   G.phase='living';
-  cameraBlocks.splice(0,cameraBlocks.length,...living.obstacles);
+  cameraBlocks.splice(0,cameraBlocks.length,...living.cameraObstacles);
   sharedProps.visible=storyWorld.groups.root.visible=herdTrail.visible=false;
   alex.visible=foal.visible=herd.visible=branchGroup.visible=false;
   apples.forEach(a=>a.visible=false);
@@ -2154,6 +2337,7 @@ $('#btnLiving').onclick=()=>{
   living.start();refreshGrass(P.x,P.z);
 };
 loadSave();
+poseTitleScene();
 livingLabel();
 renderChapters();
 updateTracker();

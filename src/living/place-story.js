@@ -326,7 +326,7 @@ export function storyPlaces(b){
   const empty={};
   let previous=-1;
   function heightAt(x,z){
-    let y=hAt(x,z);
+    let y=b.groundHeight(x,z);
     for(const platform of platforms)y=platform(x,z,y);
     return y;
   }

@@ -1,94 +1,14 @@
+import { daylightMap, prairieMap, DAYLIGHT_DOME } from '../prairie-maps.js';
 // Local weather for Living World. The sky is baked only on first entry.
 // All colours in the sky shader are display colours, scene lights stay linear.
-const { sin, cos, PI, max, min, sqrt } = Math;
+const { sin, cos, PI, max, min } = Math;
 const TAU = PI*2;
-
-function cloudBanks(T) {
-  // Red = shade inside a bank, green = high wisps, blue = sunlit edge.
-  // Rounded domes build up on a common, almost flat, lower deck.
-  const w = 2048, h = 256;
-  const data = new Uint8Array(w*h*4);
-  let seed = 8913;
-  const rand = () => ((seed = Math.imul(seed,1664525)+1013904223 >>> 0)/4294967296);
-  // Smooth turbulence with a wrapped longitude. This replaces expensive
-  // per-fragment noise in the horizon where detail is most visible.
-  const noise = new Float32Array(w*h);
-  for(const scale of [32,16,8,4,2]){
-    const width=w/scale;
-    const field=Float32Array.from({length:width*(h/scale+1)},()=>rand()-.5);
-    for(let y=0;y<h;y++){
-      const row=Math.floor(y/scale)*width;
-      const fy=y%scale/scale, v=fy*fy*(3-2*fy);
-      for(let x=0;x<w;x++){
-        const col=Math.floor(x/scale), left=row+col, right=row+(col+1)%width;
-        const fx=x%scale/scale, u=fx*fx*(3-2*fx);
-        const a=field[left]+(field[left+width]-field[left])*v;
-        const b=field[right]+(field[right+width]-field[right])*v;
-        noise[y*w+x]+=(a+(b-a)*u)*sqrt(scale);
-      }
-    }
-  }
-  const density=new Float32Array(w*h);
-  const light=new Float32Array(w*h);
-  function puff(cx,cy,rx,ry,base,wisp){
-    for (let y=max(0,Math.floor(cy-ry-7)); y<=min(h-1,cy+ry+7); y++) {
-      const dy=(y-cy)/ry;
-      for (let x=Math.floor(cx-rx-14); x<=cx+rx+14; x++) {
-        const dx=(x-cx)/rx;
-        const i=y*w+((x+w)%w);
-        const d=(1-dx*dx-dy*dy)*ry*.5;
-        if (wisp) {
-          data[i*4+1]=max(data[i*4+1],min(102,29*(d+noise[i]*.32)));
-          continue;
-        }
-        const depth=min(d,y-base-noise[i]*.43);
-        if (depth>density[i]-6){
-          density[i]=max(density[i],depth+noise[i]*1.18);
-          light[i]=max(light[i],min(1,max(0,(y-base+noise[i]*.36)/max(12,ry*1.96)))*min(1,max(0,(d+6)*.14)));
-        }
-      }
-    }
-  }
-  for(let i=0;i<90;i++) puff(w*rand(),18+rand()*165,20+rand()*88,1+rand()*4,0,true);
-  for(let i=0;i<23;i++){
-    const x=i*w/23+rand()*32, y=21+rand()*15;
-    const size=38+rand()*57;
-    for(let j=0;j<8;j++) puff(x+(rand()-.5)*size*1.6,y,14+rand()*34,3+rand()*14,y-10,false);
-  }
-  // Leave a break in the cloud line over the main street.
-  const banks=[[897,72,97],[1265,72,92],[1020,58,38],[1148,133,42]];
-  for(let i=0;i<12;i++) if(i<5 || i>7) banks.push([i*w/12,46+rand()*43,60+rand()*77]);
-  for(const [x,y,size] of banks) {
-    for(let i=0;i<37;i++){
-      const shift=(rand()-.5)*2;
-      const r=(.09+rand()*.21)*size*(1-.6*shift*shift);
-      const cy=y+rand()*(1-shift*shift)*size*.23;
-      const cx=x+size*shift*.85;
-      puff(cx,cy,1.57*r,r*1.35,y-9,false);
-    }
-    puff(x,y-3,size,.094*size,y-10,false);
-  }
-  for(let i=0;i<w*(h-10);i++) {
-    const d=density[i];
-    if(d<=0) continue;
-    const slope=(d-density[i+5*w+2])*.054;
-    const tint=.24+light[i]*.44+.033*noise[i]+slope;
-    data[4*i]=255*min(1,max(.09,tint));
-    data[4*i+2]=255*max(0,1-d*.23)*light[i];
-    data[4*i+3]=255*min(1,d*.34);
-  }
-  const map = new T.DataTexture(data,w,h,T.RGBAFormat);
-  map.wrapS=T.RepeatWrapping;
-  map.magFilter=map.minFilter=T.LinearFilter;
-  map.needsUpdate=true;
-  return map;
-}
 
 function skyMaterial(T, direction) {
   return new T.ShaderMaterial({
     side:T.BackSide,depthWrite:false,toneMapped:false,
     uniforms:{
-      clouds:{value:null}, lightDir:{value:direction}, drift:{value:0},
+      clouds:{value:daylightMap(T)}, turbulence:{value:prairieMap(T,'cloud-field')}, lightDir:{value:direction}, drift:{value:0},
       midday:{value:0}, rain:{value:0}, evening:{value:0}, bow:{value:0}
     },
     vertexShader:`
@@ -100,7 +20,8 @@ function skyMaterial(T, direction) {
       }`,
     fragmentShader:`
       varying vec3 ray;
-      uniform sampler2D clouds;
+      uniform sampler2D clouds, turbulence;
+      ${DAYLIGHT_DOME}
       uniform vec3 lightDir;
       uniform float drift, midday, rain, evening, bow;
 
@@ -109,30 +30,21 @@ function skyMaterial(T, direction) {
         float y = max(0.,d.y);
         float dist = length(d-lightDir);
         float glow = 1. - smoothstep(0.,.65,dist);
-        float aerial = 1. - exp(-4.3*y);
-        vec3 blue = mix(vec3(.12,.51,.74),vec3(.065,.29,.51),y);
-        vec3 peach = mix(vec3(1.,.74,.49),vec3(.93,.96,1.),midday);
-        vec3 sky = mix(peach,blue,aerial);
-        sky = mix(sky,mix(vec3(1.,.60,.40),vec3(.12,.17,.37),aerial),evening);
-        sky = mix(sky,mix(vec3(.81,.84,.86),vec3(.24,.32,.47),aerial),rain);
-        float u = atan(d.x,d.z)*.15915494+.5;
-        vec4 bank = texture2D(clouds,vec2(u+drift, y*1.33));
-        float veil = bank.g * (1.-smoothstep(.55,.73,y));
-        sky = mix(sky,vec3(1.,.91,.81),veil*.43);
-        sky += vec3(.33,.18,.045)*glow*glow*(1.-rain)*(1.-.7*midday);
-        float halo = exp(-dist*15.);
-        sky += vec3(.24,.21,.13)*halo*(1.-rain);
-        vec3 disk = mix(vec3(1.,1.,.92),vec3(1.,.82,.56),evening);
-        sky = mix(sky,disk,(1.-smoothstep(.032,.035,dist))*(1.-rain));
-        vec3 shadow = mix(vec3(.66,.57,.64),vec3(.6,.73,.83),midday);
-        shadow = mix(shadow,vec3(.38,.32,.47),evening);
-        vec3 lit = mix(vec3(1.,.88,.69),vec3(1.,1.,1.),midday);
-        lit = mix(lit,vec3(1.,.64,.43),evening);
-        vec3 cloud = mix(shadow,lit,smoothstep(.04,.9,bank.r));
-        cloud += vec3(.27,.14,.035)*glow + bank.b*vec3(.32,.28,.20);
-        cloud = mix(cloud,mix(vec3(.25,.32,.46),vec3(.72,.77,.85),bank.r),rain);
-        sky = mix(sky,cloud,bank.a*smoothstep(.0,.10,y)*.97);
-
+        vec3 plate = daylightDome(clouds, d, drift*.14);
+        float horizon = exp(-y*8.);
+        vec3 sky = plate * mix(vec3(1.08,.99,.87),vec3(.99,1.,1.045),midday);
+        sky = mix(sky,vec3(.96,.81,.66),horizon*.20*(1.-midday));
+        sky = mix(sky,sky*vec3(1.16,.81,.80)+vec3(.035,.013,.035),evening);
+        sky += vec3(.20,.11,.042)*glow*glow*(1.-rain);
+        sky += vec3(.23,.16,.081)*exp(-dist*35.)*(1.-rain);
+        sky = mix(sky,vec3(1.,.976,.867),(1.-smoothstep(.010,.0135,dist))*(1.-rain));
+        if (rain > .0) {
+          vec2 sheet = d.xz / max(.08,y+.18) * .21;
+          float cloud = texture2D(turbulence,sheet+vec2(drift*.8,0.)).r;
+          float shadow = dot(plate,vec3(.26,.55,.19));
+          vec3 storm = mix(vec3(.24,.29,.34),vec3(.72,.76,.76),shadow*.62+cloud*.42);
+          sky = mix(sky,storm,rain*.91);
+        }
         if (bow > 0.) {
           // A faint arc over the ridge opposite the sun.
           float r = (length(d+lightDir)-.71)*24.;
@@ -294,7 +206,7 @@ export function createWeather({THREE:T,scene,hAt,riverX,riverWidth,hemi,sun,came
     group.add(obj);
   }
   let prior=null;
-  const tint=new T.Color(), gold=new T.Color(0xffca85).convertSRGBToLinear();
+  const tint=new T.Color(), gold=new T.Color(0xffdeb0).convertSRGBToLinear();
   const daylight=new T.Color(0xffedd1).convertSRGBToLinear();
 
   function start(){
@@ -305,7 +217,6 @@ export function createWeather({THREE:T,scene,hAt,riverX,riverWidth,hemi,sun,came
       fog:scene.fog.color.clone(),density:scene.fog.density
     };
     if(original) original.visible=false;
-    u.clouds.value ??= cloudBanks(T);
     group.visible=true;
   }
 
@@ -326,13 +237,13 @@ export function createWeather({THREE:T,scene,hAt,riverX,riverWidth,hemi,sun,came
     sun.color.copy(gold).lerp(daylight,day);
     if(storm) sun.color.setHex(0xc8dfef).convertSRGBToLinear();
     sun.intensity=storm?.57:festival?.96:1.39+day*.13;
-    hemi.color.setHex(storm?0xc3d5e8:festival?0xb1bbee:0xbddded).convertSRGBToLinear();
-    hemi.groundColor.setHex(festival?0x836255:0x947556).convertSRGBToLinear();
+    hemi.color.setHex(storm?0xc3d5e8:festival?0xb1bbee:0xc5d4dc).convertSRGBToLinear();
+    hemi.groundColor.setHex(festival?0x836255:0x735e48).convertSRGBToLinear();
     hemi.intensity=storm?.99:festival?.83:.93-day*.11;
     const fog=scene.fog;
-    fog.color.setHex(storm?0xa5baca:festival?0xd39a94:0xffd5a4).convertSRGBToLinear();
+    fog.color.setHex(storm?0xa4adb0:festival?0xc49686:0xc5b5a0).convertSRGBToLinear();
     fog.color.lerp(tint.setHex(0xc2dce6).convertSRGBToLinear(),day);
-    fog.density=storm?.011:festival?.006:.0054-day*.0015;
+    fog.density=storm?.009:festival?.00465:.0037-day*.0007;
     rain.drops.visible=storm;
     birds.flock.visible=!storm;
     if(storm) rain.update(t,camera);

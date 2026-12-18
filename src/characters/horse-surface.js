@@ -149,7 +149,19 @@ export function buildBody(surface, parts) {
     const muscle = smooth((y - 1.25) / .95) * smooth((3.65 - y) / .6) * smooth((Math.abs(z) - .55) / .6);
     const shoulder = Math.exp(-(((z - 1.24 + (y - 2.67) * .46) / .39) ** 2 + ((y - 2.65) / .666) ** 2));
     const chest = Math.exp(-(((z - 1.84) / .56) ** 2 + ((y - 2.63) / .52) ** 2));
-    p.x *= 1 + .13 * neck + .06 * muscle + .23 * shoulder;
+    p.x *= 1 + .13 * neck + .06 * muscle + .25 * shoulder;
+    // Gluteal dome, hollow behind the elbow and tuck of the lower flank.
+    const hip = Math.exp(-((z + 1.22) ** 2 / .32 + (y - 2.85) ** 2 / .29));
+    const girth = Math.exp(-((z - .72) ** 2 / .10 + (y - 2.48) ** 2 / .23));
+    p.x *= 1 + .13 * hip - .065 * girth;
+    // A foal has less mass over the shoulder and a shallower barrel.
+    // Keep the carpus, hock, hoof plane and the neck seam on the source rig.
+    if (foal) {
+      const barrel = smooth((y-1.6)/.54) * smooth((3.38-y)/.56) * smooth((2.05-Math.abs(z))/.68);
+      p.x *= 1 - .12 * barrel;
+      p.y += .13 * barrel * smooth((2.75-y)/.58);
+    }
+    p.y += .062 * hip + .065 * Math.exp(-((z + .65) ** 2 / .28 + (y - 2.08) ** 2 / .08));
     p.z += .14 * chest;
     p.x *= 1 - .16 * smooth((z - 2.065) / .31);
     p.y += .14 * neck;
@@ -179,7 +191,7 @@ export function buildBody(surface, parts) {
       .addScaledVector(vertices[opposite].p, .125).addScaledVector(vertices[other].p, .125);
     edge.mid = vertex(p, averageWeights(a.skin, b.skin));
   }
-  const seal = rgb(foal ? 0x7d4830 : 0x2e2026), horn = rgb(foal ? 0x674539 : 0x372c32);
+  const seal = rgb(foal ? 0x7d4830 : 0x292221), horn = rgb(foal ? 0x674539 : 0x372c32);
   const stripe = rgb(0x171411);
   const paint = p => {
     const belly = smooth((2.7 - p.y) / .62) * smooth((p.y - 1.6) / .55);
@@ -190,11 +202,11 @@ export function buildBody(surface, parts) {
     const neck = plane((z - 1.42 - (y - 3.38) * .56) / .24, (y - 3.57) / .74);
     const throat = plane((z - 2.30) / .305, (y - 3.95) / .42);
     const thigh = plane((z + 1.37 + .33*(y-2.65)) / .366, (y - 2.66) / .74);
-    const a = 1.06 + .34 * shoulder - .47 * chest + .29 * thigh + .24 * neck - .55 * throat;
-    const light = a * (.96 + .118 * Math.sin(5.2 * y - 2.6 * z + x) + .098 * Math.cos(8 * z + 4 * y));
+    const a = 1.02 + .31 * shoulder - .37 * chest + .22 * thigh + .19 * neck - .35 * throat;
+    const light = a * (.98 + .032 * Math.sin(4.1 * y - 2.9 * z + x));
     const underside = smooth((.37 - Math.abs(p.x)) / .25) * smooth((2.77 - y) / .44);
     const c = main.clone().multiplyScalar(light * (1 - .42 * belly) * (1 - .39 * underside));
-    const leg = smooth(((p.z > 0 ? 1.69 : 1.79) + .14 * Math.sin(p.z * 5 + p.x) - p.y) / .59);
+    const leg = smooth(((p.z > 0 ? 1.88 : 1.96) + .13 * Math.sin(p.z * 5 + p.x) - p.y) / .95);
     return c.lerp(seal, leg * (foal ? .57 : 1));
   };
   for (const v of vertices) {

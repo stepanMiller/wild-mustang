@@ -22,6 +22,18 @@ test('Each chapter exposes only its current landmark, including shared final tar
     }
   }
 });
+test('Free walks hide all landmarks, including the first one, until a quest is active again',()=>{
+  const world=create();
+  for(const id of [3,1,2]){
+    world.setChapter(id);
+    world.setQuest(-1);
+    world.update(.05);
+    const markers=world.groups.landmarks[id];
+    assert.ok(markers.every(marker=>!marker.visible));
+    world.setQuest(0);
+    assert.deepEqual(markers.filter(marker=>marker.visible),[markers[0]]);
+  }
+});
 test('The three ford stones move one at a time and reset when replaying the chapter',()=>{
   const world=create();world.setChapter(2);
   const stones=world.groups.fordStones;

@@ -1,6 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AUDIO_ASSETS, createAdventureAudio } from '../src/audio.js';
+import { hoofPan, hoofStroke } from '../src/audio-foley.js';
+
+test('hoof and splash placement follows the viewer around the same hoof', () => {
+  const strike = (rightX, rightZ) => hoofStroke('water', 6, {
+    side: 1, front: true, pan: hoofPan(.4, 1.2, rightX, rightZ),
+  }, 1);
+  const rear = strike(-1, 0), front = strike(1, 0);
+  assert.ok(rear.pan < 0);
+  assert.equal(front.pan, -rear.pan);
+  assert.equal(front.gain, rear.gain);
+  assert.equal(strike(0, -1).pan, -.32);
+  assert.equal(hoofPan(0, 1.2, 1, 0), 0);
+});
 
 const settle = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
 const deferred = () => {
@@ -25,12 +38,15 @@ function harness({ fetchOverride, sampleLength = 200000, mediaRejects = false, d
     state = 'suspended'; currentTime = 1; destination = {}; sampleRate = 48000;
     constructor() { contexts.push(this); }
     createGain() { return new Node(); }
+    createBuffer(channels,length,rate) {
+      return {length,numberOfChannels:channels,duration:length/rate,getChannelData:()=>new Float32Array(length)};
+    }
     createMediaElementSource() { return new Node(); }
     createOscillator() { return this.createBufferSource(); }
     createBufferSource() {
       const source = Object.assign(new Node(), {
         started: false, stopped: false,
-        start() { this.started = true; },
+        start(...args) { this.started = true; this.startArgs = args; },
         stop() { this.stopped = true; },
         end() { this.onended?.(); }
       });
@@ -72,6 +88,23 @@ function harness({ fetchOverride, sampleLength = 200000, mediaRejects = false, d
   const audio = createAdventureAudio({ baseURL: '/wild-mustang/', AudioContextClass: Context, createMedia, fetchAudio });
   return { audio, sources, requests, contexts, media };
 }
+
+test('a repeated or late breath completion cannot disconnect the next exhale', async () => {
+  const h = harness();
+  await h.audio.unlock();
+  const breathe = () => h.audio.setEnvironment({ dt: 7, movement: .6 });
+  breathe();
+  const first = h.sources.at(-1);
+  const ended = first.onended;
+  first.end();
+  ended();
+  breathe();
+  const next = h.sources.at(-1);
+  assert.notEqual(first, next);
+  ended();
+  h.audio.pause();
+  assert.equal(next.stopped, true);
+});
 
 test('one context unlocks local streams in the same call and resumes after pause', async () => {
   const h = harness();
@@ -293,4 +326,34 @@ test('licensed horse call plays through the bounded effects cache and obeys mute
   assert.ok(h.requests.includes('/wild-mustang/assets/audio/sfx/horse-call.wav'));
   h.audio.setSettings({ sfx: 0 });
   assert.equal(await h.audio.playEffect('horse-call'), false);
+});
+
+test('hooves arriving in the same animation frame retain their own contact transient', async () => {
+  const h = harness({ sampleLength: 24000 });
+  await h.audio.unlock();
+  const contacts = [
+    {front:true,side:1,strength:1}, {front:false,side:-1,strength:.68}
+  ];
+  assert.deepEqual(await Promise.all(contacts.map(foot=>h.audio.playStep('ground',6,foot))), [true,true]);
+  const [front,hind] = h.sources.slice(-2);
+  assert.notEqual(front.startArgs[1],hind.startArgs[1]);
+  for (const strike of [front,hind]) {
+    const [,offset,duration] = strike.startArgs;
+    assert.ok(duration > .04 && duration < .11 && offset >= 0);
+    assert.ok(offset + duration <= strike.buffer.duration);
+  }
+  h.audio.pause();
+  assert.ok(front.stopped && hind.stopped);
+});
+
+test('a wet ford contact adds a short splash to the legacy hoof and stops on pause', async () => {
+  const h=harness({sampleLength:24000});
+  await h.audio.unlock();
+  await h.audio.playStep('water',5,{front:true,side:1,strength:.9});
+  const [splash,hoof]=h.sources.slice(-2);
+  assert.equal(splash.buffer.duration,.27);
+  assert.equal(h.audio.status().lastEffect,'horse-surface-muffled');
+  assert.equal(h.audio.status().effectStarts,2);
+  h.audio.pause();
+  assert.ok(splash.stopped && hoof.stopped);
 });

@@ -4,9 +4,9 @@ import { between, clamp, smooth } from './horse-surface.js';
 // poll to upper lip with a half-width, nasal bridge and lower jaw elevation.
 // The nose contact used by valley-greeting lies at (0, 1.099, .062).
 const profile = [
-  [-.36, .014, -.067, -.083], [-.325, .14, .067, -.26], [-.24, .24, .17, -.394],
-  [-.13, .294, .263, -.465], [0, .321, .318, -.49], [.125, .34, .352, -.489],
-  [.23, .339, .365, -.46], [.31, .324, .356, -.403], [.385, .309, .328, -.335],
+  [-.36, .014, -.067, -.083], [-.325, .12, .063, -.235], [-.24, .198, .16, -.351],
+  [-.13, .263, .246, -.427], [0, .307, .31, -.48], [.125, .328, .352, -.489],
+  [.23, .329, .365, -.442], [.31, .324, .356, -.403], [.385, .309, .328, -.335],
   [.45, .279, .284, -.27], [.52, .247, .242, -.222], [.62, .215, .211, -.193],
   [.735, .194, .192, -.178], [.82, .188, .178, -.179], [.9, .205, .168, -.215],
   [.98, .212, .152, -.244], [1.035, .188, .13, -.245], [1.084, .145, .092, -.211],
@@ -43,9 +43,11 @@ export function buildPortrait(surface, headMatrix) {
       const h = bottom + (top - bottom) * (d + 1) / 2;
       const p = local(-w * Math.sin(t), s, h);
       const cheek = Math.exp(-(((s - .14) / .205) ** 2 + ((h + .18) / .213) ** 2));
+      const jaw = Math.exp(-(((s-.16)/.27)**2+((h+.30+s*.15)/.068)**2));
+      const bridge = Math.exp(-(((s-.52)/.3)**2+((h-.07)/.12)**2));
       const orbit = Math.exp(-(((s - .34) / .125) ** 2 + ((h - .176) / .143) ** 2));
       const honey = main.clone().lerp(coral, cheek * .42)
-        .multiplyScalar((.78 + .22 * d + cheek * .63) * (1 - orbit * .69));
+        .multiplyScalar((.84 + .16 * d + cheek * .27 + .15*jaw) * (1 - orbit * .70 - .14*bridge));
       honey.lerp(muzzle, smooth((s - .599 + Math.sin(d * 5) * .026) / .38));
       row.push(point(p, honey, skin));
     }
@@ -57,7 +59,7 @@ export function buildPortrait(surface, headMatrix) {
     // All eye details use one curved socket. Keeping the lid, iris and
     // catchlights on that surface stops the pupil floating in profile.
     const lash = rgb(0x241011), iris = rgb(0x622b12), pupil = rgb(0x100a0d);
-    const eyeWidth = foal ? .09 : .084, eyeHeight = foal ? .073 : .065;
+    const eyeWidth = foal ? .086 : .078, eyeHeight = foal ? .055 : .047;
     function eyePoint(u, d, lift, ink) {
       const y = 4.139 + eyeHeight * d - .012 * u;
       const z = 2.92 + eyeWidth * (u + .126);
@@ -87,9 +89,9 @@ export function buildPortrait(surface, headMatrix) {
       [1, .023, lash], [.90, .031, rgb(0x180d12)],
       [.82, .035, (u,d) => iris.clone().multiplyScalar(d > 0 ? .25 : 1.1 - d * .85)],
       [.67, .044, (u,d) => iris.clone().multiplyScalar(d > .05 ? .21 : .79)],
-      [.625, .046, pupil], [.31, .049, pupil], [.001, .05, pupil],
+      [.60, .046, pupil], [.31, .049, pupil], [.001, .05, pupil],
     ], (u,d,lift,ink) => eyePoint(u + .131 * (1 - Math.min(1, u*u + d*d)), d * (1 - .26 * u * u), lift, ink), true);
-    for (const [u, d, r, ink] of [[.36,.355,.17,0xfff3d9], [-.286,.19,.078,0xffdfac]]) {
+    for (const [u, d, r, ink] of [[.36,.355,.12,0xfff3d9], [-.286,.19,.047,0xffdfac]]) {
       disc(10, [[1,.054,rgb(ink)], [.002,.056,rgb(ink)]],
         (a,b,lift,c) => eyePoint(u + a * r, d + b * r, lift, c), r > .1);
     }
@@ -102,7 +104,7 @@ export function buildPortrait(surface, headMatrix) {
         const py = y + (j - 1) * (.023 * arch + .001);
         const q = v(0, py, z).applyMatrix4(inverse);
         const x = width(q.y, q.z) + (j === 1 ? .018 * arch : -.007);
-        const c = j === 0 ? lash : main.clone().multiplyScalar(j === 1 ? .58 : 1.09);
+        const c = main.clone().multiplyScalar(j === 0 ? .52 : j === 1 ? .73 : 1.02);
         return point(v(sign * x, py, z), c, skin);
       }));
     }

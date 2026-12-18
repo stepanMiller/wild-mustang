@@ -56,7 +56,7 @@ export function createCompanionScenes({ THREE, horse, foal, alex, herd, hAt, isS
   function reunionGoals(anchor={x:97,z:-94}){
     const center=point(Number(anchor.x),Number(anchor.z));if(!center)return null;
     const parent=parentActor(),members=familyMembers(),other=members.filter(actor=>actor!==parent);
-    const parentPoint={x:center.x+4.6,z:center.z-1.2},foalPoint={x:center.x+5.4,z:center.z-3.2};
+    const parentPoint={x:center.x+4.6,z:center.z-1.2},foalPoint={x:center.x+4.15,z:center.z+1.15};
     const alexPoint={x:center.x-2.8,z:center.z+1.4};
     // The parent and child stand side by side facing home; their bodies do not
     // cross while the hero approaches. Alex has a place within the same frame.
@@ -64,7 +64,7 @@ export function createCompanionScenes({ THREE, horse, foal, alex, herd, hAt, isS
     const parentGoal=goal(parent,parentPoint.x,parentPoint.z,{maxSpeed:4.0,lookAt:faceHome,referenceY:center.y});
     const foalGoal=goal(foal,foalPoint.x,foalPoint.z,{maxSpeed:4.8,lookAt:faceHome,referenceY:center.y});
     const alexGoal=goal(alex,alexPoint.x,alexPoint.z,{maxSpeed:4.2,lookAt:center,referenceY:center.y});
-    const slots=[[-4.7,-2.1],[-1.5,-6.0],[3.0,-7.0],[7.0,2.6]];
+    const slots=[[-4.7,-2.1],[-1.5,-6.0],[3.0,-7.0],[6.9,-4.2]];
     const herdGoals=[];
     if(parentGoal)herdGoals.push({actor:parent,...parentGoal});
     other.forEach((actor,index)=>{

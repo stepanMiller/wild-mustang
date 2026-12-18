@@ -1,79 +1,76 @@
-const TAU = Math.PI * 2;
-const clamp = n => Math.min(1, Math.max(0, n));
+import { prairieMap } from './prairie-maps.js';
 
-// The three closed ranges start outside every playable camera position.
-// Each buttress has a long shoulder and a short escarpment. The toes of the
-// near hills overlap the skirts of the next range, including at the map corners.
-const RANGES = [
-  { toe: 163, crest: 224, base: 11, rise: 25, soil: 0x486e63, sun: 0x91a378 },
-  { toe: 234, crest: 305, base: 23, rise: 41, soil: 0x546e84, sun: 0xb49d88 },
-  { toe: 310, crest: 406, base: 39, rise: 57, soil: 0x74819b, sun: 0xcab9ae },
+const TAU = Math.PI * 2;
+const clamp = n => Math.min(1,Math.max(0,n));
+
+// A belt of rolling foothills, a band of sedimentary cliffs, and the distant
+// divide. Crests overlap in depth rather than following the player as a card.
+const ranges = [
+  {toe:168,crest:228,rise:7,base:7,shade:0x75816b,sun:0xb3a17e},
+  {toe:235,crest:322,rise:8,base:10,shade:0x8c7876,sun:0xc09b77},
+  {toe:315,crest:407,rise:9,base:13,shade:0x768694,sun:0xad9f92},
 ];
 
 export function createPrairieRanges(THREE, random) {
-  const vertices = [], colors = [];
-  const color = new THREE.Color(), ice = new THREE.Color(0xf4e4cf).convertSRGBToLinear();
-  const segments = 180;
-  for (const [layer, range] of RANGES.entries()) {
-    const shade = new THREE.Color(range.soil).convertSRGBToLinear();
-    const light = new THREE.Color(range.sun).convertSRGBToLinear();
-    // Five draws per summit retain the established seed sequence of the
-    // foreground rocks and trees, whose positions are also camera obstacles.
-    const summits = Array.from({ length: 10 }, (_, i) => ({
-      bearing: (i + random() * .45) * TAU / 10,
-      height: .36 + random() * .72,
-      west: .18 + random() * .32, east: .16 + random() * .27,
-      skew: (random() - .5) * .22,
+  const positions=[], colors=[], indices=[];
+  const color=new THREE.Color();
+  const segments=128;
+  for (const [layer,range] of ranges.entries()) {
+    const shade=new THREE.Color(range.shade).convertSRGBToLinear();
+    const sun=new THREE.Color(range.sun).convertSRGBToLinear();
+    // Keep the five samples per landform consumed by the original terrain seed.
+    const peaks=Array.from({length:10},(_,i)=>({
+      angle:(i+random()*.5)*TAU/10, height:.4+random()*.9,
+      left:.13+random()*.33, right:.19+random()*.34, twist:(random()-.5)*.23,
     }));
-    const rows = [];
-    for (const t of [0, .38, .64, .84, 1]) {
-      const row = [];
-      for (let i = 0; i < segments; i++) {
-        const a = i * TAU / segments;
-        let relief = 0;
-        for (const peak of summits) {
-          const offset = a - peak.bearing - (1 - t) * peak.skew;
-          const delta = Math.atan2(Math.sin(offset), Math.cos(offset));
-          const flank = 1 - Math.abs(delta) / (delta < 0 ? peak.west : peak.east);
-          relief = Math.max(relief, peak.height * Math.max(0, flank));
+    const base=positions.length/3;
+    const rows=layer===1 ? [0,.35,.62,.8,.94,1] : [0,.33,.59,.82,1];
+    for (const [row,t] of rows.entries()) {
+      for(let i=0;i<segments;i++) {
+        const a=i*TAU/segments;
+        const fold=Math.sin(17*a+layer*2+t*.76)+.41*Math.sin(39*a+layer*1.4-t)+.19*Math.cos(93*a+t*2);
+        let relief=0;
+        for(const peak of peaks) {
+          const d=a-peak.angle-(1-t)*peak.twist, delta=Math.atan2(Math.sin(d),Math.cos(d));
+          const x=Math.max(0,1-Math.abs(delta)/(delta<0?peak.left:peak.right));
+          const profile=layer===1?Math.min(1,x*1.63):x*x*(2.8-1.8*x);
+          relief=Math.max(relief,profile*peak.height);
         }
-        const spur = Math.sin(17 * a + layer * 2 + t * .6) + Math.sin(41 * a + layer) * .36;
-        const radius = range.toe + (range.crest - range.toe) * t - 9 * spur * Math.sin(Math.PI * t);
-        // A broad saddle behind the herd admits the late sun. A shallower
-        // opening on the western fork keeps sky above the first valley vista.
-        const eastPass = Math.exp(-((Math.sin((a + 1.27) * .5) / .20) ** 2));
-        const valleyPass = Math.exp(-((Math.sin((a + 1.85) * .5) / .27) ** 2));
-        const reliefScale = .88 - .38 * eastPass - .18 * valleyPass;
-        const height = -7 + t * (7 + (range.base + range.rise * relief + 2.8 * spur) * reliefScale);
-        row.push({ x: radius * Math.cos(a), y: height, z: radius * Math.sin(a), t, spur });
-      }
-      rows.push(row);
-    }
-    function facet(a, b, c) {
-      const nx = (b.y-a.y)*(c.z-a.z) - (b.z-a.z)*(c.y-a.y);
-      const nz = (b.x-a.x)*(c.y-a.y) - (b.y-a.y)*(c.x-a.x);
-      const ny = (b.z-a.z)*(c.x-a.x) - (b.x-a.x)*(c.z-a.z);
-      const norm = Math.hypot(nx,ny,nz) || 1;
-      // Bake orientation into the painted planes so the far range stays airy.
-      const faceLight = clamp(.4 + (.8*nx + .42*ny - .42*nz) / norm * .68);
-      for (const p of [a,b,c]) {
-        color.copy(shade).lerp(light, faceLight * (.5 + p.t * .48));
-        const snow = layer === 2 ? clamp((p.y - 64 + p.spur * 4) / 9) : 0;
-        color.lerp(ice, snow * (.54 + faceLight * .42));
-        vertices.push(p.x, p.y, p.z);
-        colors.push(color.r, color.g, color.b);
-      }
-    }
-    for (let j = 1; j < rows.length; j++) {
-      for (let i = 0; i < segments; i++) {
-        const k = (i + 1) % segments, lower = rows[j-1], upper = rows[j];
-        facet(lower[i], lower[k], upper[i]);
-        facet(lower[k], upper[k], upper[i]);
+        const terrace=layer===1 ? .33*Math.sin(t*3.6)+.14*Math.sin(t*7.4) : 0;
+        const r=range.toe+(range.crest-range.toe)*(t+terrace)-fold*(4+7*Math.sin(Math.PI*t));
+        const rise=range.base+range.rise*relief+fold*.7;
+        const y=-6+(6+rise)*t;
+        const occlusion=clamp(.54+fold*.22+.14*Math.sin(a*6)+.10*t);
+        color.copy(shade).lerp(sun,occlusion);
+        if(layer===1) {
+          const seam=Math.cos(y*.96+.3*Math.sin(a*17));
+          color.multiplyScalar(.88+.11*seam+.06*Math.cos(y*2.1));
+        }
+        positions.push(r*Math.cos(a),y,r*Math.sin(a));
+        colors.push(color.r,color.g,color.b);
+        if(row) {
+          const k=base+(row-1)*segments+i, next=base+(row-1)*segments+(i+1)%segments;
+          indices.push(k,k+segments,next,next,k+segments,next+segments);
+        }
       }
     }
   }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true }));
+  const geom=new THREE.BufferGeometry();
+  geom.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geom.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  geom.setIndex(indices);
+  geom.computeVertexNormals();
+  const material=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.geology={value:prairieMap(THREE,'cloud-field')};
+    shader.vertexShader='varying vec3 vStrata;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nvStrata=position;');
+    shader.fragmentShader='uniform sampler2D geology; varying vec3 vStrata;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      float grain=texture2D(geology,vec2(vStrata.x*.025+vStrata.z*.019,vStrata.y*.03)).r;
+      float band=sin(vStrata.y*1.1+grain*3.2+vStrata.z*.023);
+      diffuseColor.rgb *= .86 + .21*grain + .095*band;
+    `);
+  };
+  return new THREE.Mesh(geom,material);
 }

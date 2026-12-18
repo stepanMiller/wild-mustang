@@ -1,5 +1,6 @@
 import { people,locations,names,chapters,endings,steps } from './book.js';
 import { restore,readLiving,writeLiving,advance,task,direct,completeSide,remember,chosen,actions } from './state.js';
+import { createFieldSound } from './field-sound.js';
 import { createWeather } from './weather.js';
 import { createPlaces } from './places.js';
 import { createCast } from './cast.js';
@@ -27,10 +28,10 @@ const rank=n=>n>=5?'Верный друг':n>=2?'Друг':n?'Знакомы':'�
 const first=id=>people[id].name;
 export function createLivingWorld(env){
   const {THREE:T,scene,hAt,player:p,storage,settings,legacy,camera,cam,resetTo,setPause,leave,jump}=env;
-  const places=createPlaces(env),obstacles=places.obstacles;
+  const places=createPlaces(env),{obstacles,cameraObstacles}=places;
   const cast=createCast({...env,hAt:places.heightAt,obstacles,people,locations}),weather=createWeather(env);
   scene.add(weather.group);
-  const sound=createLivingSound(env);
+  const sound=createLivingSound({...env,makeField:createFieldSound});
   const root=document.createElement('section');
   root.id='lw';root.hidden=true;
   root.innerHTML='<button id="lwMission" data-lw="book"><small></small><strong></strong><span></span><i></i></button>'+
@@ -203,6 +204,7 @@ export function createLivingWorld(env){
     }
   }
   function frame(dt){
+    sound.fieldFrame(dt,p,cam.yaw,env.riverX(p.z),s.chapter===7);
     places.update(s.time,p,s);weather.update(s.time,dt,p,s);
     if(!dt)cast.update(s.time,0,p,s,focus);
     sound.update(s.ending||s.chapter===10?'finale':s.chapter===7?'storm':running(t)?'race':
@@ -217,7 +219,7 @@ export function createLivingWorld(env){
       for(const turn of [0,Math.PI,.55,-.55,Math.PI+.55,Math.PI-.55]){
         const tx=u+sin(yaw+turn)*dist,tz=v+cos(yaw+turn)*dist;
         let cost=max(0,hAt(tx,tz)-p.y-.8);
-        for(const o of obstacles){
+        for(const o of cameraObstacles){
           const q=min(1,max(0,((o.x-u)*(tx-u)+(o.z-v)*(tz-v))/(dist*dist)));
           cost+=max(0,o.r+1.3-hypot(o.x-u-q*(tx-u),o.z-v-q*(tz-v)))*5;
         }
@@ -420,6 +422,6 @@ export function createLivingWorld(env){
     }else if(id.startsWith('bio-'))bio(id.slice(4));
     else handlers[id]?.();
   });
-  return {heightAt:places.heightAt,start,stop,save,act,frame,update,steer,blur,obstacles,
+  return {heightAt:places.heightAt,step:sound.footstep,start,stop,save,act,frame,update,steer,blur,obstacles,cameraObstacles,
     snapshot:()=>({s,t,mode,road,ready:ready(),focus,group,near})};
 }

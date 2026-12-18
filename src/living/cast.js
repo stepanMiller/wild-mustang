@@ -32,13 +32,13 @@ function shadows(T,group,count){
   const data=new Uint8Array(32*32*4);
   for(let i=0;i<32*32;i++){
     const u=(i%32-15.5)/16,v=((i>>5)-15.5)/16;
-    data.set([255,255,255,Math.round(99*Math.max(0,1-u*u-v*v)**2)],i*4);
+    data.set([255,255,255,Math.round(141*Math.max(0,1-u*u-v*v)**2)],i*4);
   }
   const tex=new T.DataTexture(data,32,32,T.RGBAFormat);
   tex.magFilter=tex.minFilter=T.LinearFilter;tex.needsUpdate=true;
-  const m=new T.MeshBasicMaterial({map:tex,color:0x402131,transparent:true,depthWrite:false});
+  const m=new T.MeshBasicMaterial({map:tex,color:0x402131,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
   const mesh=new T.InstancedMesh(g,m,count);
-  mesh.name='ResidentShadows';mesh.frustumCulled=false;
+  mesh.name='ResidentShadows';mesh.frustumCulled=false;mesh.renderOrder=2;
   group.add(mesh);
   const matrix=new T.Matrix4(),scale=new T.Vector3();
   return {

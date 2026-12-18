@@ -227,3 +227,72 @@ test('portrait detail and distant silhouette use bounded ranges of one indexed s
     }
   } finally { cast.dispose(); }
 });
+
+test('hoof strikes follow the four soles across a cycle and stop in the air', async () => {
+  const {cast, horse} = await loadCast({groundHeight: () => .08});
+  try {
+    const actor = cast.horses[0];
+    for (const [speed,gait] of [[2.02,'Walk'],[3.95,'Trot'],[9.2,'Gallop']]) {
+      for(let i=0;i<50;i++) cast.update(.02,{speed,grounded:true});
+      const action = actor.actions[gait];
+      action.time = 0;
+      const duration = action.getClip().duration / action.timeScale;
+      const contacts = [];
+      for (let i=0;i<120;i++) {
+        cast.update(duration/120,{speed,grounded:true});
+        for (const {side, front, x, z} of horse.userData.hoofContacts) {
+          contacts.push([side, front].join('/'));
+          assert.equal(Math.sign(x), side);
+          assert.ok(Number.isFinite(z));
+        }
+      }
+      assert.equal(contacts.length, 4, gait);
+      assert.equal(new Set(contacts).size, 4, gait);
+    }
+    const support = horse.userData.hoofSupport;
+    assert.equal(support.length,4);
+    assert.ok(support.every(p => Number.isFinite(p.x+p.z) && p.weight>=0 && p.weight<=1));
+    assert.ok(actor.root.position.y > .02 && actor.root.position.y <= .19);
+    assert.deepEqual(horse.position.toArray(), [0,0,0]);
+    for (let i=0;i<120;i++) {
+      cast.update(.016,{speed:9.2,grounded:false});
+      assert.equal(horse.userData.hoofContacts.length,0);
+      assert.ok(support.every(p => p.weight===0));
+    }
+    assert.ok(Math.abs(actor.root.position.y)<.001);
+  } finally { cast.dispose(); }
+});
+
+test('all four soles meet an extreme cross-bank while the body remains upright', async () => {
+  let grade = 1.15;
+  const groundHeight = (x,z) => grade*x;
+  const {cast, horse} = await loadCast({groundHeight});
+  try {
+    const skin = cast.horses[0].rig.getObjectByName('HorseSkin');
+    const positions = skin.geometry.attributes.position;
+    const feet = [[],[],[],[]];
+    for (let i=0;i<positions.count;i++) {
+      if (positions.getY(i) > .045) continue;
+      const quadrant = (positions.getX(i)>0 ? 2 : 0) + (positions.getZ(i)>0 ? 1 : 0);
+      feet[quadrant].push(i);
+    }
+    const sole = new THREE.Vector3(), up = new THREE.Vector3(0,1,0);
+    for (grade of [1.15, 0, -1.15]) {
+      // Use the same four-foot standing frame each time. The authored idle
+      // occasionally picks up a hind foot voluntarily.
+      cast.horses[0].actions.Idle.time = 0;
+      const lean = Math.sign(grade)*.29;
+      horse.quaternion.setFromUnitVectors(up,new THREE.Vector3(-lean,1,0).normalize());
+      for (let i=0;i<120;i++) cast.update(1/60,{grounded:true,speed:0});
+      horse.updateMatrixWorld(true);
+      assert.ok(horse.userData.hoofSupport.every(p => p.weight>.9));
+      for (const indices of feet) {
+        const clearance = Math.min(...indices.map(i=>{
+          skin.boneTransform(i,sole).applyMatrix4(skin.matrixWorld);
+          return sole.y-groundHeight(sole.x,sole.z);
+        }));
+        assert.ok(Math.abs(clearance)<.042, 'Loaded sole height above grade '+grade+': '+clearance);
+      }
+    }
+  } finally {cast.dispose();}
+});

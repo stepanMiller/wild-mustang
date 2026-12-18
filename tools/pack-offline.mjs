@@ -1,7 +1,7 @@
 // After npm ci: node tools/pack-offline.mjs ../Wild-Mustang.html
 // Build directly from the production entry. No server, test bridge, CDN or runtime fetch shim.
 import { build } from 'esbuild';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, extname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CLIPS } from '../src/living/sound.js';
@@ -24,7 +24,8 @@ function dataURL(path) {
   return 'data:' + mime + ';base64,' + data;
 }
 const sound = [...Object.values(AUDIO_ASSETS), SCORE_ASSETS].flatMap(collection => Object.values(collection));
-const files = [...sound, ...Object.values(CLIPS).map(c=>c.path), 'assets/characters/horse.glb', 'assets/valley-sky.webp'];
+const prairie = readdirSync(resolve(root, 'public/assets/prairie')).map(name => 'assets/prairie/' + name);
+const files = [...prairie, ...sound, ...Object.values(CLIPS).map(c=>c.path), 'assets/characters/horse.glb', 'assets/valley-sky.webp'];
 const payload = Object.fromEntries(files.map(path => [path, encoded(path)]));
 
 // Only materialize a clip once, on first request. Blob URLs allow range requests
@@ -48,6 +49,7 @@ function replace(text, pattern, replacement) {
   return text.replace(pattern, () => replacement);
 }
 const edits = {
+  'prairie-maps.js': [[/const url = import\.meta\.env\.BASE_URL \+ path;/, 'const url = offlineAsset(path);']],
   'characters.js': [[/^const MODEL_URL = .*;/m, "const MODEL_URL = offlineAsset('assets/characters/horse.glb');"]],
   'audio.js': [[/^  const url = path => .+;/m, '  const url = offlineAsset;']],
   'game.js': [
@@ -61,7 +63,7 @@ const { outputFiles } = await build({
   minify:true, legalComments:'inline', charset:'utf8',
   define:{ 'import.meta.env.DEV':'false', 'import.meta.env.BASE_URL':"'./'", __TEST_MODE__:'false' },
   plugins:[{ name:'local-assets', setup(build) {
-    build.onLoad({filter:/[\\/]src[\\/](characters[\\/]characters|audio|game)\.js$/}, ({path}) => {
+    build.onLoad({filter:/[\\/]src[\\/](characters[\\/]characters|audio|game|prairie-maps)\.js$/}, ({path}) => {
       let contents = read(path);
       for (const [pattern, value] of edits[basename(path)]) contents = replace(contents, pattern, value);
       return { contents, loader:'js' };

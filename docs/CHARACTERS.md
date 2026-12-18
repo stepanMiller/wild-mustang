@@ -44,3 +44,13 @@ A separate Chromium WebGL render inspected hero, foal and Alex together, with fi
 ![Actual in-engine cast, not concept art](../public/assets/characters/cast-preview.png)
 
  This is browser rendering evidence, not actual iPad Safari verification. The release manual gate must check actual iPad frame rate, visual contacts on slopes, memory after chapter replay, Safari loading and jump transitions. The shader has no costly mobile shadow pass for horses; the world controls terrain contact visuals.
+
+## Wild Mustang 3.0 | Realism
+
+The hero uses the existing 50-joint CC0 motion rig with an authored bay coat, dorsal stripe, left forelock and dark muzzle line. The close and distant versions share a skinned draw. The 512 × 512 local `assets/prairie/bay-coat.webp` is an original AI-generated fur study converted into a packed optical map. Its channels supply fibre contrast, shading across the hair shaft and lower-frequency colour variation. Projection follows the body, switches down the legs and remains attached while the animal moves. The shader samples the directional shadow and daylight in the scene.
+
+The crest carries weighted sheets of mane with staggered edges and independent strands. The jaw, cheeks, rump, shoulder and lower flank have shaped profiles. The rib cage expands gently at rest and with exertion. Walk, trot and gallop retain stride phase when changing clips and adjust frequency to travel speed. Eight skinned toe and heel probes fit each limb to its own patch of ground. On steep traverses, the rib cage stays closer to upright, and eight extra hoof-wall samples help place the uphill and downhill feet while preserving swing and the gallop's suspension. The sound system consumes four sole-contact phases measured from the model in each gait. The collision controller continues to own the horse's position.
+
+The foal has a lighter shoulder and shallower rib cage while keeping the original leg and hoof contacts. The hero's four sole probes also drive small contact shadows inside the existing instanced shadow draw. Each fades as its foot lifts. The final run ramps up over 0.55 seconds and brakes over 0.85 seconds before stopping at the family.
+
+Alex has a continuous sculpted face with a modelled nose, cheekbones, brows, inset eyes and a short hairline. His pinched felt hat, vest, folded cuffs, worn boots and trousers use the existing gesture and movement rig. His scarf and apple remain recognisable at interaction distance.

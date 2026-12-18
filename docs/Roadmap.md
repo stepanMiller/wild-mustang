@@ -137,3 +137,13 @@ Stage A is implemented on `codex/ipad-polish-01`, based on main `188f152`. The p
 - [x] Stage C implemented on `codex/audio-story-polish-03`: 35 local licensed audio files, 23 Russian cues, voice captions/repeat/mute, bounded caches, actual ford escort, optional friend reactions and coherent family/Alex formation. 63 unit checks pass; the five final audio/companion scenarios pass in Chromium and WebKit. Full three-chapter native touch journey passed in 25.7 minutes of automated wall time, with save/reload, natural cinematics and epilogue; zero injected progress. Stage C PR #17 includes before/after screenshots, frozen build hashes and the full protocol. Its final-head CI must be green before review readiness.
 
 Physical iPad Safari, hardware FPS, independent child comprehension and 10–15-minute chapter durations remain separate unverified gates. Automated route planning around observed colliders is not a child's independent playthrough.
+
+## Wild Mustang 3.0 | Realism — private review, 18 December 2026
+
+- [x] Base the candidate on the ten-chapter 2.0 campaign at `fa657456`, retaining its serialized story and settings formats.
+- [x] Replace the illustrated title screen with the animated in-engine horse. Update the playable cast, gait contacts, balance, daylight, grass, creek, town buildings, sound and touch interface.
+- [x] Package the new local textures with the offline game. Support the existing local Wi-Fi launcher for iPad review.
+- [x] Complete all six chapter 3 objectives by touchscreen from the unlocked chapter picker, wait for «Мы дома», walk with the herd and check the saved epilogue. See [QA](QA.md).
+- [x] Frame Alex, the foal and parent together, ease the last strides and clear stale objectives during the cinematic and family walk. Keep the four hoof shadows in the existing instanced draw and pan the strikes with the camera.
+- [ ] Record sustained FPS, thermal behaviour, speaker balance and touch comfort on a physical iPad in Safari.
+- [ ] Obtain owner approval for publication.

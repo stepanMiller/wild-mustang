@@ -6,12 +6,12 @@ export async function state(page) {
   return page.evaluate(() => window.__WILD_MUSTANG_TEST__.snapshot());
 }
 
-export async function openGame(page, { save } = {}) {
+export async function openGame(page, { save, loadTimeout = Number(process.env.WILD_MUSTANG_LOAD_TIMEOUT) || 20_000 } = {}) {
   if (save !== undefined) {
     await page.addInitScript(value => localStorage.setItem('veter-save', value), save);
   }
   await page.goto('?qa=1');
-  await expect(page.locator('#loading')).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.locator('#loading')).toHaveCount(0, { timeout: loadTimeout });
   await page.waitForFunction(() => !!window.__WILD_MUSTANG_TEST__);
   await expect(page.locator('#start')).toHaveClass(/on/);
 }

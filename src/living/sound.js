@@ -76,10 +76,11 @@ function instruments(ctx) {
 }
 
 export function createLivingSound({
-  settings={}, asset=path=>path,
+  settings={}, asset=path=>path, makeField,
   AudioContextClass=globalThis.AudioContext||globalThis.webkitAudioContext,
   fetchAudio=(url,opts)=>globalThis.fetch(url,opts)
 }={}) {
+  let field, fieldGain;
   let ctx=null, bank, bed, fx, talk, echo, clock=null;
   let awake=false, mood='town', next=0, counter=0, voice=null, ticket=0, pending;
   let prevMusic, prevSfx, prevVoice, prevDuck;
@@ -106,7 +107,7 @@ export function createLivingSound({
     const duck=Boolean(voice);
     if(force || music!==prevMusic || sfx!==prevSfx || enabled!==prevVoice || duck!==prevDuck) {
       const time=duck ? .052 : .23;
-      fade(bed.gain,bounded(music,.55)*(duck ? .18 : .98),time);
+      fade(bed.gain,bounded(music,.55)*(duck ? .135 : .75),time);
       fade(fx.gain,bounded(sfx,.75)*(duck ? .43 : 1),time);
       fade(talk.gain,enabled ? .95 : 0,.02);
       prevMusic=music;prevSfx=sfx;prevVoice=enabled;prevDuck=duck;
@@ -144,13 +145,6 @@ export function createLivingSound({
     filter.connect(dest);
     schedule(hiss,filter,at,level,duration,duration*.16,duration*.68);
   }
-  function hoof(at,power) {
-    const drum=ctx.createOscillator();
-    drum.frequency.setValueAtTime(146,at);
-    drum.frequency.exponentialRampToValueAtTime(75,at+.068);
-    schedule(drum,bed,at,power,.085,.003,.082);
-    brush(at,.067,1180,power*.91);
-  }
   function note(key,at,power=.14) {
     for(const [ratio,weight] of [[1,1],[2.01,.29],[3.05,.085]]){
       const sin=ctx.createOscillator();
@@ -170,12 +164,9 @@ export function createLivingSound({
       }
       if((i===2||i===6) && mood!=='mystery')brush(at,.107,4600,fast ? .055 : .03);
       if(mood==='storm' && i===0)brush(at,1.95,345,.14);
-      if(mood==='race' && (i===0||i===4)){
-        hoof(at,.095);
-        hoof(at+pulse*.66,.043);
-        hoof(at+pulse*1.45,.074);
-      }
-      if(mood==='ride' && i%2===1)hoof(at,i===7 ? .059 : .037);
+      // Leave every hoof accent to the moving animal. A short bass-string
+      // response drives the chase without a second, unrelated gallop.
+      if(mood==='race' && (i===0||i===4))pick(c[2]-12,at+pulse*.66,.064,pulse*.85);
       // The last two bars answer with a staggered, open-string chord.
       if((mood==='town'||mood==='finale') && bar%4>=2 && i===4){
         c.slice(1).forEach((key,j)=>pick(key+12,at+.026*j,.066,pulse*2.3));
@@ -208,8 +199,13 @@ export function createLivingSound({
         const trail=ctx.createDelay(.5);trail.delayTime.value=.236;
         echo=gain(trail,.14);trail.connect(bed);
         bank=instruments(ctx);
+        if(makeField){
+          fieldGain=gain(fx,1.42);
+          field=makeField(ctx,fieldGain,asset);
+        }
       }
       awake=true;
+      field?.start();
       mix(true);
       ctx.resume().then(plan).catch(()=>{});
       next=ctx.currentTime+.025;
@@ -217,6 +213,7 @@ export function createLivingSound({
     }catch{stop();}
   }
   function pause() {
+    field?.pause();
     awake=false;clearInterval(clock);clock=null;
     muteVoice();
     for(const s of live){try{s.stop()}catch{}s.disconnect();}
@@ -224,7 +221,7 @@ export function createLivingSound({
     if(ctx)ctx.suspend().catch(()=>{});
   }
   function stop() {
-    pause();cached.clear();counter=0;mood='town';
+    pause();field?.dispose();fieldGain?.disconnect();field=fieldGain=null;cached.clear();counter=0;mood='town';
     if(ctx)ctx.close().catch(()=>{});
     bank=ctx=bed=fx=talk=echo=null;
   }
@@ -288,5 +285,11 @@ export function createLivingSound({
       mix();
     }
   }
-  return {start,resume:start,pause,stop,update,play,tone};
+  function fieldFrame(dt,player,yaw,river,storm) {
+    if(settings.sfx!==0)field?.frame(dt,player,yaw,river,storm);
+  }
+  function footstep(surface,speed,contact) {
+    if(settings.sfx!==0)field?.step(surface,speed,contact);
+  }
+  return {start,resume:start,pause,stop,update,play,tone,fieldFrame,footstep};
 }
