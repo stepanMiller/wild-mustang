@@ -102,12 +102,12 @@ export function attachAlex({ THREE, alex }) {
   }
   function cloth(sections, color, weight, startAngle = 0, arc = Math.PI * 2, offset = [0, 0, 0], fold = .035) {
     const positions = [], indices = [], creases = [], sides = 20;
-    sections.forEach(([height, width, depth], row) => {
+    sections.forEach(([height, width, depth, shiftX = 0], row) => {
       for (let i = 0; i <= sides; i++) {
         const angle = startAngle + i / sides * arc;
         const crease = Math.sin(angle * 5 + row * .47) + .46 * Math.cos(angle * 3 - row * .55);
         const radius = 1 + crease * fold;
-        positions.push(Math.sin(angle) * width * radius + offset[0], height + offset[1],
+        positions.push(Math.sin(angle) * width * radius + offset[0] + shiftX, height + offset[1],
           Math.cos(angle) * depth * radius + offset[2]);
         creases.push(.99 + Math.min(0,crease)*fold*2.6);
       }
@@ -141,7 +141,8 @@ export function attachAlex({ THREE, alex }) {
   cloth([[.94, .205, .131], [1.00, .217, .142], [1.20, .238, .148], [1.35, .24, .139], [1.40, .153, .105]], palette.vest, torsoWeight, .36, Math.PI * 2 - .72);
   triangle([[-.083, 1.37, .135], [-.036, 1.18, .154], [-.155, 1.295, .153]], 0xa87543, torsoWeight);
   triangle([[.083, 1.37, .135], [.15, 1.295, .153], [.033, 1.18, .154]], 0xa87543, torsoWeight);
-  cloth([[.754,.176,.112],[.806,.201,.131],[.863,.206,.134],[.918,.192,.13]], palette.pants, fixed('AlexHips'));
+  cloth([[.749,.045,.032],[.762,.120,.076],[.786,.173,.110],[.812,.199,.129],
+    [.863,.206,.134],[.918,.192,.13]], palette.pants, fixed('AlexHips'));
   for (const s of [-1,1]) {
     // Narrow welt pockets and paired fastenings follow the waistcoat.
     cylinder(palette.leather,[s*.091,1.050,.134],[s*.166,1.064,.111],.006,.008,torsoWeight,'body',6);
@@ -174,8 +175,10 @@ export function attachAlex({ THREE, alex }) {
       [1.181,.051,.054]],palette.skin,armSkin,0,Math.PI*2,[s*.265,0,.006],0);
     ellipsoid(palette.skin, [s * .269, .882, .014], [.062, .083, .049], fixed(hand));
     ellipsoid(palette.skin, [s * .22, .898, .037], [.023, .038, .028], fixed(hand));
-    const legSkin = blend(leg, knee, .395, .52);
-    cloth([[.18, .077, .081], [.22, .085, .086], [.245,.074,.079], [.30,.080,.082], [.40, .083, .083], [.429,.087,.095], [.464,.083,.086], [.50, .095, .096], [.65, .101, .106], [.78, .109, .12], [.85,.111,.127]], palette.pants, legSkin, 0, Math.PI * 2, [s * .125, 0, .007]);
+    const kneeSkin = blend(leg, knee, .395, .52);
+    const hipSkin = blend('AlexHips', leg, .70, .82);
+    const legSkin = p => p.y > .70 ? hipSkin(p) : kneeSkin(p);
+    cloth([[.18, .077, .081], [.22, .085, .086], [.245,.074,.079], [.30,.080,.082], [.40, .083, .083], [.429,.087,.095], [.464,.083,.086], [.50, .095, .096], [.65,.101,.106],[.74,.102,.104,-s*.009],[.79,.09,.093,-s*.024],[.85,.065,.074,-s*.035]], palette.pants, legSkin, 0, Math.PI * 2, [s * .125, 0, .007]);
     ellipsoid(palette.leather, [s * .125, .131, .014], [.088, .119, .101], fixed(foot));
     ellipsoid(palette.leather, [s * .125, .079, .077], [.092, .076, .158], fixed(foot));
     ellipsoid(0x423025, [s * .125, .026, .076], [.094, .027, .16], fixed(foot));
