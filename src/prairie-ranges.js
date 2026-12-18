@@ -14,7 +14,7 @@ const ranges = [
 export function createPrairieRanges(THREE, random) {
   const positions=[], colors=[], indices=[];
   const color=new THREE.Color();
-  const segments=250;
+  const segments=128;
   for (const [layer,range] of ranges.entries()) {
     const shade=new THREE.Color(range.shade).convertSRGBToLinear();
     const sun=new THREE.Color(range.sun).convertSRGBToLinear();
@@ -24,7 +24,7 @@ export function createPrairieRanges(THREE, random) {
       left:.13+random()*.33, right:.19+random()*.34, twist:(random()-.5)*.23,
     }));
     const base=positions.length/3;
-    const rows=layer===1 ? [0,.24,.45,.58,.7,.78,.82,.89,.94,.98,1] : [0,.22,.42,.58,.73,.87,1];
+    const rows=layer===1 ? [0,.35,.62,.8,.94,1] : [0,.33,.59,.82,1];
     for (const [row,t] of rows.entries()) {
       for(let i=0;i<segments;i++) {
         const a=i*TAU/segments;

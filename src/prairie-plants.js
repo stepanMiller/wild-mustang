@@ -3,13 +3,14 @@
 import * as THREE from 'three';
 import { prairieMap } from './prairie-maps.js';
 
-function sprays(count, dimensions, grass = false) {
+function sprays(count, dimensions, grass = false, folded = true) {
   const positions = [], uv = [], normals = [], colors = [], indices = [];
+  const columns=folded?[0,.5,1]:[0,1];
   for (let i = 0; i < count; i++) {
     const a = i * 2.39996, ca = Math.cos(a), sa = Math.sin(a);
     const {radius, width, bottom, top, lean} = dimensions(i);
     const base = positions.length / 3;
-    for (const [u,v] of [[0,0],[.5,0],[1,0],[0,1],[.5,1],[1,1]]) {
+    for (const v of [0,1]) for (const u of columns) {
       const side = (u * 2 - 1) * width;
       const depth = radius + lean * v + (.5 - Math.abs(u - .5)) * width * .46;
       positions.push(ca * depth - sa * side, bottom + (top - bottom) * v, sa * depth + ca * side);
@@ -20,9 +21,9 @@ function sprays(count, dimensions, grass = false) {
       const light = grass ? 1 : .68 + .29*v + .03*Math.cos(a);
       colors.push(light, light, light);
     }
-    for (const o of [0,1]) {
-      const k = base + o;
-      indices.push(k,k+1,k+3,k+1,k+4,k+3);
+    for (let j=0;j<columns.length-1;j++) {
+      const k=base+j, top=k+columns.length;
+      indices.push(k,k+1,top,k+1,top+1,top);
     }
   }
   const geometry = new THREE.BufferGeometry();
@@ -111,9 +112,9 @@ export function prairieGroves(heightAt, riverX, random) {
     }
   }
   // Two crossed sprays suffice at these viewing distances.
-  const leavesGeo=sprays(2,()=>({radius:.03,width:1.05,bottom:-.78,top:1.07,lean:.12}));
+  const leavesGeo=sprays(2,()=>({radius:.03,width:1.05,bottom:-.78,top:1.07,lean:.12}),false,false);
   for(const [list,geo,mat] of [[leaves,leavesGeo,foliageMaterial()], [trunks,
-    new THREE.CylinderGeometry(.59,1,1,5),new THREE.MeshLambertMaterial()]]) {
+    new THREE.CylinderGeometry(.59,1,1,5,1,true),new THREE.MeshLambertMaterial()]]) {
     const mesh=new THREE.InstancedMesh(geo,mat,list.length);
     list.forEach(([x,y,z,w,h,d,angle,tone],i)=>{
       pose.position.set(x,y,z);pose.scale.set(w,h,d);pose.rotation.y=angle;pose.updateMatrix();
