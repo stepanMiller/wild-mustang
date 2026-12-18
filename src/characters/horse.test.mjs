@@ -227,3 +227,34 @@ test('portrait detail and distant silhouette use bounded ranges of one indexed s
     }
   } finally { cast.dispose(); }
 });
+
+test('hoof strikes follow the four soles across a cycle and stop in the air', async () => {
+  const {cast, horse} = await loadCast({groundHeight: () => .08});
+  try {
+    const actor = cast.horses[0];
+    for (const [speed,gait] of [[2.02,'Walk'],[3.95,'Trot'],[9.2,'Gallop']]) {
+      for(let i=0;i<50;i++) cast.update(.02,{speed,grounded:true});
+      const action = actor.actions[gait];
+      action.time = 0;
+      const duration = action.getClip().duration / action.timeScale;
+      const contacts = [];
+      for (let i=0;i<120;i++) {
+        cast.update(duration/120,{speed,grounded:true});
+        for (const {side, front, x, z} of horse.userData.hoofContacts) {
+          contacts.push([side, front].join('/'));
+          assert.equal(Math.sign(x), side);
+          assert.ok(Number.isFinite(z));
+        }
+      }
+      assert.equal(contacts.length, 4, gait);
+      assert.equal(new Set(contacts).size, 4, gait);
+    }
+    assert.ok(actor.root.position.y > .02 && actor.root.position.y <= .19);
+    assert.deepEqual(horse.position.toArray(), [0,0,0]);
+    for (let i=0;i<120;i++) {
+      cast.update(.016,{speed:9.2,grounded:false});
+      assert.equal(horse.userData.hoofContacts.length,0);
+    }
+    assert.ok(Math.abs(actor.root.position.y)<.001);
+  } finally { cast.dispose(); }
+});

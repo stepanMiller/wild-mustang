@@ -5,9 +5,9 @@ import { between, smooth } from './horse-surface.js';
 // This is opaque, fully skinned geometry even when seen from underneath.
 export function buildHair(surface) {
   const { T, bones, rgb, point, join, foal, hero } = surface;
-  const dark = rgb(foal ? 0x67331e : 0x191521);
-  const mid = rgb(foal ? 0x985230 : 0x2a2330);
-  const glint = rgb(foal ? 0xc0773a : 0x453850);
+  const dark = rgb(foal ? 0x67331e : 0x1d1715);
+  const mid = rgb(foal ? 0x985230 : 0x33281f);
+  const glint = rgb(foal ? 0xc0773a : 0x48392c);
   const ink = rgb(foal ? 0x773923 : 0x241c1a);
   const neck = [bones.Torso3, bones.Neck1, bones.Neck2, bones.Neck3, bones.Head];
   const tail = Array.from({ length: 7 }, (_, i) => bones['Tail' + (i + 1)]);
@@ -21,9 +21,14 @@ export function buildHair(surface) {
       const t = i / steps, f = i / density, k = Math.min(Math.floor(f), knots.length - 2);
       const mix = j => knots[k][j] + (knots[k+1][j] - knots[k][j]) * (f - k);
       const centre = curve.getPoint(t), axis = curve.getTangent(t);
+      if (type === 'bang') {
+        // Set the forelock against the plane of the forehead.
+        centre.y -= .035 + Math.sin(t*Math.PI)*.065;
+        centre.z -= Math.sin(t*Math.PI)*.046;
+      }
       const out = new T.Vector3().crossVectors(axis, side).normalize();
       side = new T.Vector3().crossVectors(out, axis).normalize();
-      const w = mix(3);
+      const w = mix(3) * (type === 'bang' ? .79 : 1);
       const skin = type === 'bang' ? head : between(type === 'tail' ? tail : neck, mix(4));
       const ripple = t * t * (type === 'tail' ? 1 : type === 'bang' ? .26 : .64);
       const ring = [];
@@ -63,27 +68,51 @@ export function buildHair(surface) {
     [0,4.36,1.793,.211,2.68],[.018,4.125,1.56,.226,2.26],
     [0,3.906,1.286,.211,1.95],[.022,3.707,.98,.14,1.34],[.083,3.52,.699,.005,.63],
   ];
-  lock(body, 'mane', .9, {sides:8,flat:1.04});
-  // Every section follows the curvature of the animated neck. At a bow,
-  // the free ends lie along the withers instead of pointing into the air.
-  for (let i = 0; i < (foal ? 6 : 9); i++) {
-    const start = .25 + i * .51;
-    const length = (foal ? 1.89 : 3.18) + .42 * Math.cos(i * 2.7);
-    const spread = (i % 2 ? 1 : -1) * (.135 + (i % 3) * .047);
-    const wave = .046 * Math.sin(i * 3.6);
-    const knots = [0,.16,.35,.55,.72,.88,1].map((t,j) => {
-      const along = Math.min(7.7, start + t * length);
-      const k = Math.min(6, Math.floor(along)), f = along - k;
-      const [,y,z,,bind] = body[k].map((x,d) => x + (body[k+1][d]-x)*f);
-      const lift = (.122 + .071 * Math.sin(t * 7.6 + i) + .042 * Math.sin(i * 2.3))
-        * (foal ? .81 : 1) - .053 * t * t;
-      const radius = [.038,.094,.111,.09,.055,.025,.002][j];
-      return [spread*(.43 + .82*Math.sin(t*2.15)) + .074*Math.sin(5.1*t+i),
-        y + lift + wave*t, z - .17*t, radius, Math.max(.25, bind)];
-    });
-    lock(knots,'mane',i*1.94,{flat:1.04, fine:i % 3 !== 0});
-    if (i % 2 === 0) lock(knots.map(([x,y,z,r,b],j) => [x*.7, y + .068 + .008*j, z-.04, r*.21, b]),
-      'mane', i * 1.94 + .24, {fine:true,sides:4});
+  lock(body.map(([x,y,z,r,b])=>[x,y-.055,z,r*.80,b]), 'mane', .9, {sides:8,flat:.68});
+  // One opaque, overlapping sheet of long hair on either side of the crest.
+  // The outer edge is cut into different lengths so it reads in silhouette
+  // at game distance. Thin locks break the uniform contour at the tips.
+  function crest(t) {
+    const distance = Math.max(0,Math.min(6.99,t*7));
+    const k = Math.floor(distance), f = distance-k;
+    return body[k].map((v,j) => v+(body[k+1][j]-v)*f);
+  }
+  for (const side of [-1,1]) {
+    const columns=27, rows=6, curtain=[];
+    const long = side === -1 ? 1 : .79;
+    function strand(u,t) {
+      const [,y,z,,bind]=crest(u), around=Math.sin(t*Math.PI*.5);
+      const taper=.33+.67*Math.sin(Math.PI*(.09+.84*u));
+      const length=(foal?.31:.58)*long*taper*(1+.063*Math.sin(u*33)+.057*Math.cos(u*59));
+      const drift=.20*t*t + .13*t*Math.sin(u*7);
+      const x=side*((.042+.37*around+.035*Math.sin(u*73+t*6)*t)*taper + .065*around);
+      return [x, y+.003-length*t*t+.013*Math.sin(u*67+t*9)*t, z-drift, Math.max(.25,bind)];
+    }
+    for(let j=0;j<=columns;j++) {
+      const u=j/columns, row=[];
+      for(let i=0;i<rows;i++) {
+        const t=i/(rows-1), [x,y,z,b]=strand(u,t);
+        const c = mid.clone().lerp(dark,.25+.24*Math.cos(j*2.14+t*.9))
+          .multiplyScalar(.80+.32*t);
+        row.push(point(new T.Vector3(x,y,z),c,between(neck,b),
+          [t*t*.66,u*4.7+t*3.4,1,1.01+.98*t]));
+      }
+      if(side<0) row.reverse();
+      curtain.push(row);
+    }
+    function panel(buffer,j,k,r,v){
+      const a=curtain[j][r], b=curtain[k][r], c=curtain[j][v], d=curtain[k][v];
+      buffer.push(a,b,c,b,d,c);
+    }
+    for(let j=0;j<columns;j++)for(let i=0;i<rows-1;i++)panel(surface.near,j,j+1,i,i+1);
+    for(let j=0;j<columns;j+=3){panel(surface.far,j,j+3,0,2);panel(surface.far,j,j+3,2,5);}
+    for(let j=0;j<(foal?4:7);j++) {
+      const u=.07+j*.13, knots=[.05,.32,.62,.85,1,1.13].map((t,i)=>{
+        const [x,y,z,b]=strand(u+Math.sin(t*2+j)*.011,t);
+        return [x+side*.015,y+.014,z-.01,[.028,.048,.049,.033,.018,.001][i],b];
+      });
+      lock(knots,'mane',j*1.392,{fine:true,flat:.39,sides:4,density:1});
+    }
   }
 
   // The dock is fixed to Tail1, the switch extends past Tail7 in an S curve.
@@ -98,11 +127,11 @@ export function buildHair(surface) {
     const phase = i * Math.PI * 2 / 7;
     const knots = spine.map(([y,z,r,b], j) => {
       const t = j / (spine.length - 1);
-      const flare = i < 0 ? 0 : smooth(t * 3.9) * (.146 + .072 * Math.sin(t * 4 + phase));
+      const flare = i < 0 ? 0 : smooth(t * 3.9) * (.109 + .043 * Math.sin(t * 4 + phase));
       const twist = phase + 1.77*t + .36 * Math.sin(6.7 * t);
       const x = Math.sin(t * 5.3) * .061 + flare * Math.cos(twist);
-      const dy = (i < 0 ? 0 : Math.cos(phase) * .32 * t*t) + (foal ? .73 * t*t : 0);
-      const dz = flare * Math.sin(twist) + .21 * t*t * Math.sin(t * 7.3 + phase);
+      const dy = (i < 0 ? 0 : Math.cos(phase) * .20 * t*t) + (foal ? .73 * t*t : 0);
+      const dz = flare * Math.sin(twist) + .10 * t*t * Math.sin(t * 7.3 + phase);
       return [x, y + dy, z + dz, r * (i < 0 ? 1.03 : .58 - .018 * i), b];
     });
     lock(knots, 'tail', phase, { sides:i < 0 ? 8 : 6, flat:.93, fine:i > 2, density:i < 0 ? 2 : 1 });

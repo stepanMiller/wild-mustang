@@ -5,10 +5,11 @@ import { horseSurface, buildBody } from './horse-surface.js';
 import { buildPortrait } from './horse-portrait.js';
 import { buildHair } from './horse-hair.js';
 import { horseMaterial } from './horse-shading.js';
+import { sampleFootfalls, supportHooves } from './hoof-contact.js';
 
 const MODEL_URL = (import.meta.env?.BASE_URL || '/') + 'assets/characters/horse.glb';
 const BASE_HEIGHT = 4.1;
-const COATS = [0x8c412b, 0xd0a377, 0x835338, 0x9d4827, 0xb99572];
+const COATS = [0x74402f, 0xd0a377, 0x835338, 0x9d4827, 0xb99572];
 
 function visibleInScene(object) {
   for (let node = object; node; node = node.parent) if (!node.visible) return false;
@@ -36,6 +37,7 @@ function skinMaterials(THREE, root, coat, role) {
     geometry.setDrawRange(distant ? nearCount : 0, distant ? farCount : nearCount);
   };
   merged.name = 'HorseSkin';
+  merged.castShadow = merged.receiveShadow = true;
   merged.bind(parts[0].skeleton, parts[0].bindMatrix);
   // Include grazing and extended gallop poses where a static bind-pose
   // sphere is too tight. Entire herds behind the camera can be skipped.
@@ -46,7 +48,7 @@ function skinMaterials(THREE, root, coat, role) {
   return merged;
 }
 
-function buildHorse(THREE, actor, gltf, role, index) {
+function buildHorse(THREE, actor, gltf, role, index, groundHeight) {
   const previous = actor.children.slice();
   const visual = new THREE.Group();
   visual.name = `rigged-${role}-${index}`;
@@ -93,6 +95,10 @@ function buildHorse(THREE, actor, gltf, role, index) {
   const turnAxis = new THREE.Vector3(0, 0, 1);
   let lastHeading = actor.userData.travelHeading ?? actor.rotation.y;
   let smoothTurn = 0;
+  const hoofContacts = role === 'hero' ? [] : null;
+  if (hoofContacts) actor.userData.hoofContacts = hoofContacts;
+  const settle = hoofContacts && groundHeight ? supportHooves(THREE, actor, visual, skin, groundHeight) : null;
+  const strideSpeed = { Walk: 2.02, Trot: 3.12, Gallop: 9.2 };
 
   function play(name, fade = 0.22, once = false) {
     const next = actions[name] || actions.Idle;
@@ -100,12 +106,15 @@ function buildHorse(THREE, actor, gltf, role, index) {
     next.enabled = true;
     next.setEffectiveWeight(1);
     next.setEffectiveTimeScale(1);
+    const previousStride = strideSpeed[state] && strideSpeed[name]
+      ? current.time / current.getClip().duration : null;
     next.reset();
+    if (previousStride !== null) next.time = previousStride * next.getClip().duration;
     next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity);
     next.clampWhenFinished = once;
     next.play();
     if (current && current !== next) {
-      current.crossFadeTo(next, fade, true);
+      current.crossFadeTo(next, fade, false);
       retiring.push({ action: current, deadline: elapsed + fade + 0.02 });
     }
     else next.fadeIn(fade);
@@ -126,6 +135,7 @@ function buildHorse(THREE, actor, gltf, role, index) {
     actor, root: visual, rig, mixer, actions,
     get state() { return state; },
     update(dt, input = {}) {
+      if (hoofContacts) hoofContacts.length = 0;
       if (!(dt > 0) || !Number.isFinite(dt)) return;
       dt = Math.min(dt, 0.1);
       const distance = lastPosition.distanceTo(actor.position);
@@ -157,16 +167,22 @@ function buildHorse(THREE, actor, gltf, role, index) {
         if (role === 'herd' && speed < 0.18 && !gesturing) desired = 'Eating';
         if (role === 'foal' && speed < 0.18 && input.phase === 'quests' && !input.freed && !gesturing) desired = 'Idle_Headlow';
         if (speed < 0.18 && !gesturing && role === 'hero' && Math.floor(elapsed / 9) % 3 === 2) desired = 'Idle_2';
-        if (!blendBack || elapsed > blendBack || lastGrounded) {
+        if (!blendBack || elapsed > blendBack) {
+          blendBack = null;
           if (state !== desired || current.loop === THREE.LoopOnce) play(desired);
           if (speed > 0.18) {
-            const reference = desired === 'Gallop' ? 10 : desired === 'Trot' ? 6 : 2.6;
-            current.timeScale = Math.max(0.65, Math.min(1.5, speed / reference));
+            const reference = strideSpeed[desired] * actor.scale.z;
+            current.timeScale = Math.max(.28, Math.min(1.94, speed / reference));
           }
         }
       }
       lastGrounded = grounded;
+      const before = current.time / current.getClip().duration;
       mixer.update(dt);
+      if (hoofContacts && grounded) {
+        sampleFootfalls(hoofContacts, state, before, current.time / current.getClip().duration, speed);
+      }
+      settle?.(dt, grounded, state === 'Gallop', hoofContacts);
       for (let i = retiring.length - 1; i >= 0; i--) {
         if (elapsed < retiring[i].deadline) continue;
         if (retiring[i].action !== current) retiring[i].action.stop();
@@ -198,6 +214,7 @@ function buildHorse(THREE, actor, gltf, role, index) {
         (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach((material) => material.dispose());
       });
       delete actor.userData.riggedVisual;
+      if (hoofContacts) delete actor.userData.hoofContacts;
     }
   };
 }
@@ -207,7 +224,7 @@ function buildHorse(THREE, actor, gltf, role, index) {
  * ready resolves to status even on load failure; fallback remains playable.
  * update should be called after movement/procedural animation and before render.
  */
-export function attachCharacters({ THREE, horse, foal, herd, alex, onReady, assetUrl = MODEL_URL }) {
+export function attachCharacters({ THREE, horse, foal, herd, alex, onReady, groundHeight, assetUrl = MODEL_URL }) {
   const horses = [];
   const status = { horse: 'loading', foal: 'loading', herd: 'loading', alex: 'fallback', error: null };
   let human = null;
@@ -220,7 +237,7 @@ export function attachCharacters({ THREE, horse, foal, herd, alex, onReady, asse
     new GLTFLoader().load(assetUrl, (gltf) => {
       if (!disposed) {
         try {
-          if (horse) horses.push(buildHorse(THREE, horse, gltf, 'hero', 0));
+          if (horse) horses.push(buildHorse(THREE, horse, gltf, 'hero', 0, groundHeight));
           if (foal) horses.push(buildHorse(THREE, foal, gltf, 'foal', 1));
           const members = Array.isArray(herd) ? herd : herd?.children.slice() || [];
           members.forEach((actor, index) => horses.push(buildHorse(THREE, actor, gltf, 'herd', index + 2)));

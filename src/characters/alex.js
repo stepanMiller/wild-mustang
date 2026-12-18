@@ -13,8 +13,8 @@ export function attachAlex({ THREE, alex }) {
   const originalChildren = alex.children.map(child => ({ child, visible: child.visible }));
   const bones = [], byName = {}, bind = {};
   const palette = {
-    skin: 0xe0ac82, cheek: 0xe7a38a, shirt: 0xf2e4c8, vest: 0x8a5a32,
-    leather: 0x60402b, pants: 0xa8945f, scarf: 0xb2402e, hair: 0x33231a,
+    skin: 0xc89271, cheek: 0xc48166, shirt: 0xddcba7, vest: 0x77503c,
+    leather: 0x50382b, pants: 0x54666b, scarf: 0x984331, hair: 0x33231a,
     eye: 0x30221a, white: 0xfff4df, apple: 0xc84932, leaf: 0x759752,
   };
   function bone(name, parent, x, y, z = 0) {
@@ -43,7 +43,7 @@ export function attachAlex({ THREE, alex }) {
   skeleton.calculateInverses();
   const buckets = { body: [], eyes: [], apple: [] };
   const materials = {
-    body: new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: .87, metalness: 0, skinning: true }),
+    body: new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: .91, metalness: 0, skinning: true }),
     eyes: new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: .25, metalness: 0, skinning: true }),
     apple: new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: .53, metalness: 0, skinning: true }),
   };
@@ -100,12 +100,16 @@ export function attachAlex({ THREE, alex }) {
     matrix.compose(from.add(to).multiplyScalar(.5), q, one); geometry.applyMatrix4(matrix);
     add(geometry, color, [0, 0, 0], null, weight, bucket);
   }
-  function cloth(sections, color, weight, startAngle = 0, arc = Math.PI * 2, offset = [0, 0, 0]) {
-    const positions = [], indices = [], sides = 20;
-    sections.forEach(([height, width, depth]) => {
+  function cloth(sections, color, weight, startAngle = 0, arc = Math.PI * 2, offset = [0, 0, 0], fold = .035) {
+    const positions = [], indices = [], creases = [], sides = 20;
+    sections.forEach(([height, width, depth], row) => {
       for (let i = 0; i <= sides; i++) {
         const angle = startAngle + i / sides * arc;
-        positions.push(Math.sin(angle) * width + offset[0], height + offset[1], Math.cos(angle) * depth + offset[2]);
+        const crease = Math.sin(angle * 5 + row * .47) + .46 * Math.cos(angle * 3 - row * .55);
+        const radius = 1 + crease * fold;
+        positions.push(Math.sin(angle) * width * radius + offset[0], height + offset[1],
+          Math.cos(angle) * depth * radius + offset[2]);
+        creases.push(.99 + Math.min(0,crease)*fold*2.6);
       }
     });
     for (let r = 0; r < sections.length - 1; r++) {
@@ -118,6 +122,9 @@ export function attachAlex({ THREE, alex }) {
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geometry.setIndex(indices); geometry.computeVertexNormals();
     add(geometry, color, [0, 0, 0], null, weight);
+    const colors = geometry.attributes.color;
+    creases.forEach((factor,i) => colors.setXYZ(i, colors.getX(i)*factor,
+      colors.getY(i)*factor, colors.getZ(i)*factor));
   }
   function triangle(points, color, weight) {
     const geometry = new THREE.BufferGeometry();
@@ -130,15 +137,22 @@ export function attachAlex({ THREE, alex }) {
 
   // A fitted ivory shirt, curved open waistcoat, satchel and folded red scarf
   // retain Alex's established colours while giving him a readable silhouette.
-  cloth([[.86, .17, .105], [.96, .195, .12], [1.18, .226, .133], [1.335, .238, .122], [1.425, .145, .086]], palette.shirt, torsoWeight);
+  cloth([[.86,.17,.105],[.96,.195,.12],[1.18,.226,.133],[1.335,.252,.122],[1.40,.194,.104],[1.445,.127,.088],[1.475,.073,.073]], palette.shirt, torsoWeight);
   cloth([[.94, .205, .131], [1.00, .217, .142], [1.20, .238, .148], [1.35, .24, .139], [1.40, .153, .105]], palette.vest, torsoWeight, .36, Math.PI * 2 - .72);
   triangle([[-.083, 1.37, .135], [-.036, 1.18, .154], [-.155, 1.295, .153]], 0xa87543, torsoWeight);
   triangle([[.083, 1.37, .135], [.15, 1.295, .153], [.033, 1.18, .154]], 0xa87543, torsoWeight);
-  ellipsoid(palette.pants, [0, .86, 0], [.19, .115, .12], fixed('AlexHips'));
+  cloth([[.754,.176,.112],[.806,.201,.131],[.863,.206,.134],[.918,.192,.13]], palette.pants, fixed('AlexHips'));
+  for (const s of [-1,1]) {
+    // Narrow welt pockets and paired fastenings follow the waistcoat.
+    cylinder(palette.leather,[s*.091,1.050,.134],[s*.166,1.064,.111],.006,.008,torsoWeight,'body',6);
+    for (const y of [1.032,1.126]) {
+      ellipsoid(0xa38357,[s*.070,y,.143],[.009,.010,.004],torsoWeight,'body',null,8);
+    }
+  }
   add(new THREE.TorusGeometry(.17, .018, 6, 20), palette.leather, [0, .91, 0], [1, .75, 1], fixed('AlexHips'), 'body', [Math.PI / 2, 0, 0]);
   ellipsoid(0xcda267, [0, .91, .126], [.034, .029, .009], fixed('AlexHips'));
   cylinder(palette.skin, [0, 1.45, 0], [0, 1.61, 0], .076, .076, fixed('AlexNeck'));
-  add(new THREE.TorusGeometry(.103, .035, 7, 18), palette.scarf, [0, 1.463, .015], [1.2, 1, .86], fixed('AlexNeck'), 'body', [Math.PI / 2, 0, 0]);
+  add(new THREE.TorusGeometry(.091, .024, 7, 18), palette.scarf, [0, 1.463, .015], [1.2, 1, .86], fixed('AlexNeck'), 'body', [Math.PI / 2, 0, 0]);
   ellipsoid(0xc75842, [.038, 1.435, .11], [.055, .043, .032], fixed('AlexChest'));
   triangle([[.018, 1.43, .139], [.099, 1.425, .13], [.062, 1.205, .152]], palette.scarf, torsoWeight);
   triangle([[.024, 1.422, .14], [-.064, 1.417, .141], [-.043, 1.279, .152]], 0xc4513b, torsoWeight);
@@ -151,14 +165,17 @@ export function attachAlex({ THREE, alex }) {
     const arm = `Alex${side}Arm`, forearm = `Alex${side}Forearm`, hand = `Alex${side}Hand`;
     const leg = `Alex${side}Leg`, knee = `Alex${side}Knee`, foot = `Alex${side}Foot`;
     const armSkin = blend(arm, forearm, 1.10, 1.21);
-    ellipsoid(palette.shirt, [s * .259, 1.356, 0], [.093, .105, .10], fixed(arm));
-    cylinder(palette.shirt, [s * .267, 1.19, 0], [s * .267, 1.367, 0], .086, .069, armSkin);
-    ellipsoid(0xe5d7b9, [s * .267, 1.188, 0], [.075, .04, .075], armSkin);
-    cylinder(palette.skin, [s * .267, .915, .009], [s * .267, 1.19, 0], .059, .047, armSkin);
+    cloth([[1.164,.066,.070],[1.181,.076,.081],[1.207,.078,.080],[1.217,.067,.075],
+      [1.261,.079,.086],[1.286,.070,.084],[1.343,.088,.097],[1.376,.085,.088],
+      [1.412,.064,.073],[1.430,.014,.019]], palette.shirt, armSkin,0,Math.PI*2,[s*.257,0,0],.051);
+    cloth([[1.162,.067,.072],[1.171,.074,.078],[1.18,.075,.081],[1.196,.075,.082]],
+      0xc6b28e,armSkin,0,Math.PI*2,[s*.259,0,0]);
+    cloth([[.915,.040,.036],[.951,.044,.042],[1.025,.054,.055],[1.112,.061,.063],
+      [1.181,.051,.054]],palette.skin,armSkin,0,Math.PI*2,[s*.265,0,.006],0);
     ellipsoid(palette.skin, [s * .269, .882, .014], [.062, .083, .049], fixed(hand));
     ellipsoid(palette.skin, [s * .22, .898, .037], [.023, .038, .028], fixed(hand));
     const legSkin = blend(leg, knee, .395, .52);
-    cloth([[.18, .07, .071], [.25, .074, .079], [.40, .08, .083], [.49, .087, .09], [.65, .098, .10], [.83, .104, .108]], palette.pants, legSkin, 0, Math.PI * 2, [s * .125, 0, .007]);
+    cloth([[.18, .077, .081], [.22, .085, .086], [.245,.074,.079], [.30,.080,.082], [.40, .083, .083], [.429,.087,.095], [.464,.083,.086], [.50, .095, .096], [.65, .101, .106], [.78, .109, .12], [.85,.111,.127]], palette.pants, legSkin, 0, Math.PI * 2, [s * .125, 0, .007]);
     ellipsoid(palette.leather, [s * .125, .131, .014], [.088, .119, .101], fixed(foot));
     ellipsoid(palette.leather, [s * .125, .079, .077], [.092, .076, .158], fixed(foot));
     ellipsoid(0x423025, [s * .125, .026, .076], [.094, .027, .16], fixed(foot));
@@ -166,40 +183,124 @@ export function attachAlex({ THREE, alex }) {
   }
 
   const headWeight = fixed('AlexHead');
-  ellipsoid(palette.skin, [0, 1.723, .008], [.216, .226, .198], headWeight, 'body', null, 20);
-  for (const s of [-1, 1]) {
-    ellipsoid(palette.skin, [s * .211, 1.721, -.001], [.041, .058, .025], headWeight);
-    ellipsoid(0xc78e70, [s * .232, 1.724, .01], [.013, .03, .009], headWeight, 'body', null, 8);
-    ellipsoid(palette.cheek, [s * .127, 1.67, .16], [.035, .02, .006], headWeight, 'body', null, 10);
-    ellipsoid(palette.white, [s * .078, 1.741, .186], [.047, .037, .019], headWeight, 'eyes');
-    ellipsoid(palette.eye, [s * .078, 1.74, .202], [.025, .028, .010], headWeight, 'eyes');
-    ellipsoid(0xffffff, [s * .078 - .006, 1.752, .213], [.007, .007, .004], headWeight, 'eyes', null, 8);
-    cylinder(palette.hair, [s * .043, 1.803, .184], [s * .113, 1.80, .185], .01, .012, headWeight, 'body', 6);
-    for (let i = 0; i < 3; i++) {
-      ellipsoid(0xa97451, [s * (.105 + i * .015), 1.694 - (i % 2) * .008, .183 - i * .003], [.0035, .0035, .002], headWeight, 'body', null, 6);
+  // Cross-sections of the skull. The cheekbones, brow, nose and chin belong
+  // to one continuous surface, so the face holds together at a grazing angle.
+  const face = [
+    [1.504,.057,.069,.033],[1.524,.093,.098,.031],[1.555,.123,.120,.028],
+    [1.594,.147,.132,.022],[1.624,.162,.145,.018],[1.654,.169,.15,.016],
+    [1.684,.175,.155,.011],[1.715,.179,.159,.008],[1.746,.181,.16,.005],
+    [1.776,.18,.164,0],[1.813,.175,.162,-.005],[1.852,.163,.15,-.01],
+    [1.886,.135,.128,-.014],[1.916,.069,.076,-.016],[1.925,.005,.006,-.017],
+  ];
+  function profileAt(y) {
+    let i = 1;
+    while (i < face.length-1 && face[i][0] < y) i++;
+    const low = face[i-1], high = face[i], f = THREE.MathUtils.clamp((y-low[0])/(high[0]-low[0]),0,1);
+    return low.map((v,j) => v+(high[j]-v)*f);
+  }
+  function bump(x,y,cx,cy,w,h) {
+    return Math.exp(-(((x-cx)/w)**2 + ((y-cy)/h)**2));
+  }
+  function relief(x,y) {
+    const u = Math.abs(x);
+    return .034*bump(x,y,0,1.69,.027,.069) + .044*bump(x,y,0,1.651,.036,.025)
+      + .019*bump(u,y,.084,1.664,.047,.038) - .015*bump(u,y,.074,1.72,.043,.023)
+      + .013*bump(u,y,.074,1.754,.062,.019) + .018*bump(x,y,0,1.55,.067,.03);
+  }
+  function faceZ(x,y) {
+    const [,rx,rz,cz]=profileAt(y), c=Math.sqrt(Math.max(0,1-(x/rx)**2));
+    return cz + rz*c + relief(x,y)*c;
+  }
+  const skull=new THREE.BufferGeometry(), coordinates=[], triangles=[];
+  const columns=56, layers=36;
+  for(let i=0;i<=layers;i++) {
+    const y=1.504+.421*i/layers, [,rx,rz,cz]=profileAt(y);
+    for(let j=0;j<columns;j++) {
+      const angle=j*Math.PI*2/columns, x=Math.sin(angle)*rx, c=Math.cos(angle);
+      coordinates.push(x,y,c>0 ? faceZ(x,y) : cz+c*rz);
+      if (i<layers) {
+        const a=i*columns+j, b=i*columns+(j+1)%columns;
+        triangles.push(a,b,a+columns,b,b+columns,a+columns);
+      }
     }
   }
-  ellipsoid(palette.skin, [0, 1.70, .203], [.032, .045, .027], headWeight);
-  add(new THREE.TorusGeometry(.037, .0065, 5, 14, Math.PI), 0x925844, [0, 1.653, .204], [1, .72, 1], headWeight, 'body', [0, 0, Math.PI]);
-  // The shaped hairline is higher at the forehead and lower behind the ears.
-  // Its cap is slightly outside the head, including the crown, so no scalp
-  // pokes through between the authored locks.
-  const cap = new THREE.SphereGeometry(1, 20, 12, 0, Math.PI * 2, 0, 1);
-  const capPosition = cap.attributes.position;
-  for (let i = 0; i < capPosition.count; i++) {
-    const oldTheta = Math.acos(THREE.MathUtils.clamp(capPosition.getY(i), -1, 1));
-    const phi = Math.atan2(capPosition.getZ(i), -capPosition.getX(i));
-    const front = Math.sin(phi);
-    const theta = oldTheta * (1.68 - Math.max(0, front) * .43 + Math.max(0, -front) * .2);
-    capPosition.setXYZ(i, -Math.cos(phi) * Math.sin(theta), Math.cos(theta), Math.sin(phi) * Math.sin(theta));
+  skull.setAttribute('position',new THREE.Float32BufferAttribute(coordinates,3));
+  skull.setIndex(triangles); skull.computeVertexNormals();
+  add(skull,palette.skin,[0,0,0],null,headWeight);
+  const faceColor=skull.attributes.color;
+  const flush=new THREE.Color(0xbb7963).convertSRGBToLinear(), skinColor=new THREE.Color(palette.skin).convertSRGBToLinear();
+  const tint=new THREE.Color();
+  for(let i=0;i<faceColor.count;i++) {
+    const x=coordinates[i*3],y=coordinates[i*3+1],z=coordinates[i*3+2];
+    const cheeks=z>0 ? bump(Math.abs(x),y,.103,1.66,.049,.038)*.69 : 0;
+    tint.copy(skinColor).lerp(flush,cheeks).multiplyScalar(.94+.06*(z/.19));
+    faceColor.setXYZ(i,tint.r,tint.g,tint.b);
   }
-  cap.computeVertexNormals();
-  add(cap, palette.hair, [0, 1.747, -.006], [.235, .219, .221], headWeight);
-  ellipsoid(palette.hair, [-.069, 1.838, .136], [.136, .074, .076], headWeight, 'body', [0, .12, -.22], 16);
-  ellipsoid(0x493026, [.095, 1.885, .092], [.085, .061, .088], headWeight, 'body', [0, 0, .22]);
-  ellipsoid(palette.hair, [-.144, 1.84, .036], [.09, .09, .119], headWeight, 'body', [0, 0, -.15]);
-  ellipsoid(palette.hair, [.178, 1.77, -.024], [.039, .088, .087], headWeight);
+  function ribbon(x0,x1,height,width,depth,pigment) {
+    const pts=[], ids=[];
+    for(let i=0;i<=12;i++) {
+      const t=i/12, x=x0+(x1-x0)*t, y=height(t), r=.0004+width*Math.sin(Math.PI*t);
+      for(const d of [-1,0,1]) pts.push(x,y+d*r,faceZ(x,y+d*r)+depth+(1-Math.abs(d))*.0015);
+      if(i) {
+        const a=i*3-3;
+        for(let j=0;j<2;j++) ids.push(a+j,a+3+j,a+1+j,a+1+j,a+3+j,a+4+j);
+      }
+    }
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(pts,3)); g.setIndex(ids);g.computeVertexNormals();
+    add(g,pigment,[0,0,0],null,headWeight);
+  }
+  for(const s of [-1,1]) {
+    const cx=s*.068,cy=1.713,cz=faceZ(cx,cy);
+    ellipsoid(palette.skin,[s*.174,1.688,-.004],[.024,.048,.025],headWeight);
+    ellipsoid(0xa06f57,[s*.187,1.686,.007],[.011,.026,.014],headWeight,'body',null,8);
+    const slant=[0,s*.42,s*.04];
+    ellipsoid(0x6b4938,[cx,cy+.002,cz-.001],[.037,.017,.014],headWeight,'eyes',slant);
+    ellipsoid(0xdbc5ac,[cx,cy,cz+.002],[.032,.012,.014],headWeight,'eyes',slant);
+    ellipsoid(0x493721,[cx+.005*s,cy+.001,cz+.015],[.012,.012,.0035],headWeight,'eyes',slant);
+    ellipsoid(0x211d18,[cx+.006*s,cy+.001,cz+.017],[.0064,.008,.003],headWeight,'eyes',slant);
+    ellipsoid(0xe1cfb6,[cx+.004*s,cy+.006,cz+.02],[.0028,.0028,.001],headWeight,'eyes',null,7);
+    ribbon(cx-.044,cx+.044,t=>1.749+.008*Math.sin(t*Math.PI)+s*.003*(t-.5),.005,.0015,palette.hair);
+    ellipsoid(0x996b55,[s*.016,1.644,faceZ(s*.016,1.644)+.001],[.006,.0027,.0023],headWeight,'body',slant,8);
+  }
+  ribbon(-.042,.042,t=>1.602-.004*Math.sin(t*Math.PI)+.001*Math.cos(t*4*Math.PI),.0027,.001,0x835444);
+  ribbon(-.029,.029,t=>1.594-.0034*Math.sin(t*Math.PI),.0022,.001,0xc68d76);
 
+  // Hand-blocked felt. Both faces of the upturned brim and the pinched crown
+  // are a continuous closed skin. The dark band follows the same oval.
+  function felt(rows,color) {
+    const pts=[], ids=[], segments=40;
+    rows.forEach(([height,rx,rz,curl,dent],i)=>{
+      for(let j=0;j<segments;j++) {
+        const a=j*2*Math.PI/segments, side=Math.sin(a), front=Math.cos(a);
+        pts.push(rx*side,height+curl*side**4-.009*front-dent*front*front,rz*front-.012);
+        if(i) {
+          const lo=(i-1)*segments+j, next=(i-1)*segments+(j+1)%segments;
+          ids.push(lo,next,lo+segments,next,next+segments,lo+segments);
+        }
+      }
+    });
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));g.setIndex(ids);g.computeVertexNormals();
+    add(g,color,[0,0,0],null,headWeight);
+  }
+  // Short brown hair follows the head beneath the brim, with a scissor-cut nape.
+  const hairCap=new THREE.SphereGeometry(1,24,12,0,Math.PI*2,0,1);
+  const hp=hairCap.attributes.position;
+  for(let i=0;i<hp.count;i++) {
+    const phi=Math.atan2(hp.getZ(i),-hp.getX(i)),front=Math.sin(phi);
+    const angle=Math.acos(THREE.MathUtils.clamp(hp.getY(i),-1,1))*(1.70-.53*front);
+    hp.setXYZ(i,-Math.cos(phi)*Math.sin(angle),Math.cos(angle),front*Math.sin(angle));
+  }
+  hairCap.computeVertexNormals();
+  add(hairCap,palette.hair,[0,1.752,-.011],[.186,.166,.172],headWeight);
+  felt([[1.796,.177,.153,.002,0],[1.790,.222,.212,.009,0],[1.783,.316,.259,.039,0],
+    [1.791,.325,.265,.044,0],[1.799,.321,.261,.042,0],[1.810,.232,.215,.012,0],
+    [1.815,.188,.177,.002,0],[1.839,.181,.17,.002,0],[1.899,.17,.164,.017,.011],
+    [1.935,.139,.137,.019,.015],[1.936,.103,.111,.014,.014],
+    [1.918,.057,.085,.004,.011],[1.916,.001,.001,0,0]],0x947657);
+  felt([[1.817,.190,.178,.002,0],[1.823,.189,.177,.002,0],[1.842,.183,.174,.002,0],
+    [1.847,.181,.173,.002,0]],0x504034);
   // The apple is attached by skin weights to the palm. It only appears when
   // offered; no parented static prop floats away during arm animation.
   const appleWeight = fixed('AlexRightHand');
@@ -252,7 +353,7 @@ export function attachAlex({ THREE, alex }) {
   }
   function rest(t) {
     return {
-      AlexSpine: [Math.sin(t) * .012, 0, 0], AlexChest: [Math.sin(t) * -.009, 0, 0],
+      AlexSpine: [Math.sin(t) * .012, 0, Math.cos(t)*.014], AlexChest: [Math.sin(t) * -.009, Math.sin(t)*.011, -.009*Math.cos(t)],
       AlexHead: [.018 + Math.sin(t) * .012, Math.sin(t) * .025, 0],
       AlexLeftArm: [0, 0, -.065], AlexRightArm: [0, 0, .065],
       AlexLeftForearm: [-.055, 0, 0], AlexRightForearm: [-.055, 0, 0],
@@ -279,7 +380,7 @@ export function attachAlex({ THREE, alex }) {
   const clips = [
     clip('Idle', 3.4, rest), clip('Walk', 1.05, t => gait(t, false)), clip('Run', .66, t => gait(t, true)),
     clip('Wave', 2.25, t => ({ ...rest(t), AlexHead: [-.03, -.08, -.05], AlexRightArm: [-.15, 0, 2.35], AlexRightForearm: [0, 0, .4 + Math.sin(t * 2) * .32] })),
-    clip('OfferApple', 3.0, t => ({ ...rest(t), AlexHead: [.025, -.10, -.025], AlexRightArm: [-1.03 + Math.sin(t) * .025, 0, .14], AlexRightForearm: [-.48, -.10, 0], AlexRightHand: [.14, 0, 0] })),
+    clip('OfferApple', 3.0, t => ({ ...rest(t), AlexHead: [.025+Math.sin(t)*.029, -.10+.014*Math.cos(t), -.025], AlexRightArm: [-1.03 + Math.sin(t) * .025, 0, .14], AlexRightForearm: [-.48, -.10, 0], AlexRightHand: [.14, 0, 0] })),
     clip('Pet', 2.4, t => ({ ...rest(t), AlexHead: [-.06, -.10, -.055], AlexRightArm: [-1.18 + Math.sin(t * 2) * .065, 0, .17], AlexRightForearm: [-.56 + Math.sin(t * 2) * .08, 0, 0], AlexRightHand: [.27, 0, 0] })),
   ];
   const mixer = new THREE.AnimationMixer(root);
