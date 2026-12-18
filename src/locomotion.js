@@ -28,3 +28,10 @@ export function balanceHorse(balance, acceleration, yawRate, speed, grounded, dt
   balance.roll = follow(balance.roll, lean, 4.9, dt);
   balance.pitch = follow(balance.pitch, pitch, 5.8, dt);
 }
+
+// Grounded horses can brush past a trunk or the tip of a log. The velocity
+// component along the outward normal determines a head-on collision.
+export function grazingContact(dx,dz,nx,nz) {
+  const length=Math.hypot(dx,dz);
+  return length>0 && dx*nx+dz*nz>-.85*length;
+}

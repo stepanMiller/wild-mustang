@@ -1,5 +1,5 @@
 import { createHoofEffects } from './hoof-effects.js';
-import { ridingStride, steerOnGround, balanceHorse } from './locomotion.js';
+import { ridingStride, steerOnGround, balanceHorse, grazingContact } from './locomotion.js';
 import { createCreek, creekHeight } from './creek.js';
 import { isDirtTrail } from './living/place-paths.js';
 import { crownGeometry, grassTuftGeometry, foliageMaterial, prairieGroves } from './prairie-plants.js';
@@ -1732,8 +1732,9 @@ function updateWorld(dt){
       if(o.active===false)continue;
       const d = Math.hypot(nx-o.x, nz-o.z);
       if(d < o.r+1.1 && P.y < o.top){
-        // A grazing touch should slide around an arch, even at a slow walk.
-        if((G.phase==='living'||isDusk() && duskEpisode().obstacles.includes(o)) && d>.001){
+        const slide=d>.001 && (G.phase==='living' || (isDusk() && duskEpisode().obstacles.includes(o))
+          || (P.grounded && grazingContact(nx-P.x,nz-P.z,(nx-o.x)/d,(nz-o.z)/d)));
+        if(slide){
           const radius=(o.r+1.101)/d;
           nx=o.x+(nx-o.x)*radius; nz=o.z+(nz-o.z)*radius;
         } else { blocked=true; break; }

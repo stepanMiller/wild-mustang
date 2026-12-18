@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ridingStride, steerOnGround, balanceHorse} from '../src/locomotion.js';
+import {ridingStride, steerOnGround, balanceHorse, grazingContact} from '../src/locomotion.js';
 
 test('flat run-up and braking cover the same distance at different simulation rates', () => {
   function run(dt) {
@@ -23,4 +23,10 @@ test('turn radius and terrain moderate a gallop, and balance recovers at rest', 
   assert.ok(b.roll<-.1 && b.pitch>.05);
   for(let i=0;i<60;i++)balanceHorse(b,0,0,0,true,1/30);
   assert.ok(Math.hypot(b.pitch,b.roll)<.001);
+});
+
+test('the natural approach to Alex skims the end of the log; a head-on hit stops', () => {
+  const dx=16.310253813-14,dz=15.194412121-14,d=Math.hypot(dx,dz);
+  assert.ok(grazingContact(17-16.310253813,12.5-15.194412121,dx/d,dz/d));
+  assert.equal(grazingContact(-dx,-dz,dx/d,dz/d),false);
 });
