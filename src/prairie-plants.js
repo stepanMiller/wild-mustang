@@ -75,6 +75,36 @@ export function foliageMaterial(name = 'cottonwood') {
   return material;
 }
 
+// In Three r128 one InstancedMesh has no per-instance frustum culling.
+// Batch static plants by area, with conservative bounds over every instance.
+export function prairiePatches(source, cellSize) {
+  const group=new THREE.Group(), cells=new Map();
+  const matrix=new THREE.Matrix4(),position=new THREE.Vector3(),color=new THREE.Color();
+  const geometry=source.geometry;
+  geometry.computeBoundingBox();
+  const box=new THREE.Box3();
+  for(let i=0;i<source.count;i++){
+    source.getMatrixAt(i,matrix);position.setFromMatrixPosition(matrix);
+    const key=Math.floor(position.x/cellSize)+','+Math.floor(position.z/cellSize);
+    if(!cells.has(key))cells.set(key,[]);
+    cells.get(key).push(i);
+  }
+  for(const members of cells.values()){
+    // The base geometry is small. The patch's bound includes its instances.
+    const geo=geometry.clone(),bounds=new THREE.Box3();
+    const patch=new THREE.InstancedMesh(geo,source.material,members.length);
+    members.forEach((member,i)=>{
+      source.getMatrixAt(member,matrix);patch.setMatrixAt(i,matrix);
+      if(source.instanceColor){source.getColorAt(member,color);patch.setColorAt(i,color);}
+      bounds.union(box.copy(geometry.boundingBox).applyMatrix4(matrix));
+    });
+    geo.boundingSphere=bounds.getBoundingSphere(new THREE.Sphere());
+    patch.frustumCulled=true;
+    group.add(patch);
+  }
+  return group;
+}
+
 // Vegetation continues well beyond the rideable boundary. River stands and
 // windbreaks break the skyline; only low, passable scrub grows inside the map.
 export function prairieGroves(heightAt, riverX, random) {
@@ -120,7 +150,7 @@ export function prairieGroves(heightAt, riverX, random) {
       pose.position.set(x,y,z);pose.scale.set(w,h,d);pose.rotation.y=angle;pose.updateMatrix();
       mesh.setMatrixAt(i,pose.matrix);mesh.setColorAt(i,color.setHex(tone).convertSRGBToLinear());
     });
-    group.add(mesh);
+    group.add(prairiePatches(mesh,80));
   }
   return group;
 }

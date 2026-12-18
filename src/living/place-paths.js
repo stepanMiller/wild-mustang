@@ -99,9 +99,34 @@ export function paths(b,obstacles){
   contact(-30,59,7,6.4);
   const map=new T.CanvasTexture(canvas);map.encoding=T.sRGBEncoding;map.anisotropy=4;
   const geo=new T.PlaneGeometry(size,size,segments,segments);geo.rotateX(-Math.PI/2);
+  // Outside painted tracks, shadows and junctions the decal has no pixels.
+  // One mask texel per ground cell keeps the pre-existing terrain diagonals.
+  const mask=c.getImageData(0,0,canvas.width,canvas.height).data;
+  const occupied=new Uint8Array(segments*segments),pixels=canvas.width/segments;
+  for(let row=0;row<segments;row++)for(let col=0;col<segments;col++){
+    let visible=false;
+    for(let y=row*pixels;y<(row+1)*pixels&&!visible;y++){
+      for(let x=col*pixels;x<(col+1)*pixels;x++){
+        if(mask[(y*canvas.width+x)*4+3]){visible=true;break;}
+      }
+    }
+    occupied[row*segments+col]=visible;
+  }
+  const indices=[],fullIndex=geo.index.array;
+  for(let row=0;row<segments;row++)for(let col=0;col<segments;col++){
+    // A guard cell covers bilinear edge filtering and distant mip levels.
+    let visible=false;
+    for(let y=Math.max(0,row-1);y<=Math.min(segments-1,row+1);y++)
+      for(let x=Math.max(0,col-1);x<=Math.min(segments-1,col+1);x++)visible ||= !!occupied[y*segments+x];
+    if(visible){
+      const first=(row*segments+col)*6;
+      for(let i=first;i<first+6;i++)indices.push(fullIndex[i]);
+    }
+  }
   const pos=geo.attributes.position;
   for(let i=0;i<pos.count;i++)pos.setY(i,hAt(pos.getX(i),pos.getZ(i)));
   geo.computeVertexNormals();
+  geo.setIndex(indices);
   const material=new T.MeshLambertMaterial({map,transparent:true,depthWrite:false,
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2,alphaTest:.02});
   const grit=prairieMap(T,'mill-road-grit');

@@ -2,7 +2,7 @@ import { createHoofEffects } from './hoof-effects.js';
 import { ridingStride, steerOnGround, balanceHorse, grazingContact, ridingUp } from './locomotion.js';
 import { createCreek, creekHeight } from './creek.js';
 import { isDirtTrail } from './living/place-paths.js';
-import { crownGeometry, grassTuftGeometry, foliageMaterial, prairieGroves } from './prairie-plants.js';
+import { crownGeometry, grassTuftGeometry, foliageMaterial, prairieGroves, prairiePatches } from './prairie-plants.js';
 import * as THREE from 'three';
 import { directionAngle, nearestSafeTrailPoint } from './navigation.js';
 import { followCameraPosition, constrainCameraPosition } from './camera.js';
@@ -259,12 +259,36 @@ function terrainSurface(x,z,normalOut){
 groundGeo.computeVertexNormals();
 groundGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(groundPositions.count * 3), 3));
 paintLandscape(THREE, groundGeo, 1, riverX);
-const ground = new THREE.Mesh(groundGeo, new THREE.MeshLambertMaterial({
-  vertexColors: true, map: groundTexture(THREE),
-}));
-ground.receiveShadow=true;
-scene.add(ground);
-const daylightGround = ground.material;
+const daylightGround = new THREE.MeshLambertMaterial({
+  vertexColors:true, map:groundTexture(THREE),
+});
+// Drawing the meadow as one mesh sends even the terrain behind the rider to
+// the GPU. Tiles share the original normals, colours, UVs and exact triangles.
+const groundTiles=[];
+const tileCells=20, groundIndex=groundGeo.index.array;
+const tilePoint=new THREE.Vector3();
+for(let row=0;row<gridSize-1;row+=tileCells){
+  for(let col=0;col<gridSize-1;col+=tileCells){
+    const lastRow=Math.min(row+tileCells,gridSize-1),lastCol=Math.min(col+tileCells,gridSize-1);
+    const indices=[],bounds=new THREE.Box3();
+    for(let iz=row;iz<=lastRow;iz++){
+      for(let ix=col;ix<=lastCol;ix++){
+        bounds.expandByPoint(tilePoint.fromBufferAttribute(groundPositions,iz*gridSize+ix));
+        if(iz===lastRow||ix===lastCol)continue;
+        const start=6*(iz*(gridSize-1)+ix);
+        for(let k=start;k<start+6;k++)indices.push(groundIndex[k]);
+      }
+    }
+    const geo=new THREE.BufferGeometry();
+    for(const [name,attr] of Object.entries(groundGeo.attributes))geo.setAttribute(name,attr);
+    geo.setIndex(indices);geo.boundingSphere=bounds.getBoundingSphere(new THREE.Sphere());
+    const tile=new THREE.Mesh(geo,daylightGround);
+    tile.name='PrairieGround';tile.receiveShadow=true;scene.add(tile);groundTiles.push(tile);
+  }
+}
+function setGroundMaterial(material){
+  for(const tile of groundTiles)tile.material=material;
+}
 let duskGround;
 
 /* --- вода --- */
@@ -318,11 +342,9 @@ function buildGrass(){
   grass.frustumCulled = false;
   grass.visible=!isDusk();
   grassBase = [];
-  const random=hashRand(0x59b90), tint=new THREE.Color();
+  const random=hashRand(0x59b90);
   for(let i=0;i<grassCount;i++) {
-    grassBase.push({x:(random()-.5)*80,z:(random()-.5)*80,r:random()*TAU,s:.65+random()*.88});
-    const shade=random();
-    grass.setColorAt(i,tint.setRGB(.72+.28*shade,.79+.21*shade,.66+.34*(1-shade)));
+    grassBase.push({x:(random()-.5)*80,z:(random()-.5)*80,r:random()*TAU,s:.65+random()*.88,shade:random()});
   }
   scene.add(grass);
   grassAnchor.set(9999,0,9999);
@@ -339,7 +361,8 @@ function activeObstacles(){
 function refreshGrass(px,pz){
   const F = 80;
   const groundUp=new THREE.Vector3(), up=new THREE.Vector3(0,1,0);
-  const fitSlope=new THREE.Quaternion();
+  const fitSlope=new THREE.Quaternion(), tint=new THREE.Color();
+  let visible=0;
   for(let i=0;i<grassCount;i++){
     const b = grassBase[i];
     let x = ((b.x - px + F*0.5) % F + F) % F - F*0.5 + px;
@@ -354,15 +377,17 @@ function refreshGrass(px,pz){
     }
     const street=G.phase==='living'&&((Math.abs(x-22)<16&&Math.abs(z+22)<22)||
       (Math.abs(x-58)<15&&Math.abs(z-12)<16)||(Math.abs(x-34)<24&&Math.abs(z-45)<12));
-    const hide = y < WATER_Y+0.25 || routeDistance<2 || street;
+    if(y<WATER_Y+.25 || routeDistance<2 || street)continue;
     const short=routeDistance<4 || Math.hypot(x-px,z-pz)<4;
     _p.set(x, y-.018, z); _e.set(0,b.r,0); _q.setFromEuler(_e);
     _q.premultiply(fitSlope.setFromUnitVectors(up,groundUp));
     const patch = .83 + .31*Math.sin(x*.22+Math.sin(z*.18)*1.7);
-    const width = hide ? 0 : b.s * patch;
-    _s.set(width, hide ? 0 : b.s*(short?.55:.90)*patch, width);
-    _m.compose(_p,_q,_s); grass.setMatrixAt(i,_m);
+    const width = b.s * patch;
+    _s.set(width,b.s*(short?.55:.90)*patch,width);
+    _m.compose(_p,_q,_s);grass.setMatrixAt(visible,_m);
+    grass.setColorAt(visible++,tint.setRGB(.72+.28*b.shade,.79+.21*b.shade,.66+.34*(1-b.shade)));
   }
+  grass.count=visible;grass.instanceColor.needsUpdate=true;
   grass.instanceMatrix.needsUpdate = true;
   grassAnchor.set(px,0,pz);
 }
@@ -381,7 +406,7 @@ function refreshGrass(px,pz){
     const k = y<WATER_Y+0.4?0.01:(0.65+valleyRand()*0.8);
     _s.set(k,k,k); _m.compose(_p,_q,_s); im.setMatrixAt(i,_m);
   }
-  scene.add(im);
+  scene.add(prairiePatches(im,22));
 })();
 
 /* ================================================================
@@ -1360,7 +1385,7 @@ scene.add(meadow);
 function stopValley(){
   valley?.stop();trails?.stop();bell?.stop();bellPanel.clear();
   meadow.visible=false;
-  ground.material=daylightGround;
+  setGroundMaterial(daylightGround);
   if(grass)grass.visible=true;
   ranges.visible=true;
   $('#hud').classList.remove('valley','trails','bell','is-shot');
@@ -1393,7 +1418,7 @@ function startValley(cont=false,night=false,ford=false){
   meadow.visible=true;
   duskGround.userData.setCast(actors,night);
   configureChapter(1,'evening');resetWorld();
-  ground.material=duskGround;
+  setGroundMaterial(duskGround);
   if(grass)grass.visible=false;
   G.timeOfDay=.76;G.playTime=cont?saved?.playTime||0:0;G.trust=100;G.staminaMax=G.stamina=140;G.jumpPower=9.8;
   storyWorld.groups.root.visible=herdTrail.visible=ranges.visible=false;
@@ -2051,7 +2076,7 @@ function updateFrame(dt,companionFrame){
 function poseTitleScene(){
   hoofEffects.clear();
   chapterLight(1);
-  ground.material=daylightGround;
+  setGroundMaterial(daylightGround);
   paintLandscape(THREE,groundGeo,1,riverX);
   storyWorld.groups.root.visible=false;
   alex.visible=foal.visible=herd.visible=herdTrail.visible=branchGroup.visible=false;
