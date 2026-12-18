@@ -1,5 +1,6 @@
+import { prairieMap } from '../prairie-maps.js';
 import { CHAPTERS, chapterDefinition } from './chapters.js';
-import { coniferWhorlGeometry, crownGeometry, willowSprayGeometry } from '../prairie-plants.js';
+import { coniferWhorlGeometry, crownGeometry, willowSprayGeometry, foliageMaterial } from '../prairie-plants.js';
 
 /** Original, deterministic scenery. Static pieces share geometry and draw batches. */
 export const SCENERY_PALETTES = {
@@ -23,7 +24,7 @@ export function createStoryEnvironment(THREE, scene, hAt, creek) {
   const trunkGeo = new THREE.CylinderGeometry(.2,.34,1,7);
   const leafGeo = crownGeometry(), willowGeo=willowSprayGeometry();
   const coneGeo = coniferWhorlGeometry();
-  const foliage=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide});
+  const foliage=foliageMaterial(), needles=foliageMaterial('pine');
   const peakGeo = new THREE.ConeGeometry(1,1,5);
   const reedGeo = new THREE.CylinderGeometry(.028,.045,1,4);
   const fruitGeo = new THREE.SphereGeometry(.24,7,5);
@@ -72,7 +73,7 @@ export function createStoryEnvironment(THREE, scene, hAt, creek) {
   }
   function staticPiece(group,geo,color,x,y,z,sx=1,sy=sx,sz=sx,rx=0,ry=0,rz=0,material=natural) {
     const canopy=geo===leafGeo || geo===coneGeo || geo===willowGeo;
-    if(canopy)material=foliage;
+    if(canopy)material=geo===coneGeo?needles:foliage;
     const batches=staticBatches[group.userData.chapter];
     let batch=batches.find(item=>item.geometry===geo&&item.material===material);
     if(!batch){batch={geometry:geo,material,items:[]};batches.push(batch);}
@@ -110,18 +111,22 @@ export function createStoryEnvironment(THREE, scene, hAt, creek) {
     return new THREE.CatmullRomCurve3(points.map(([x,z])=>new THREE.Vector3(x,0,z)),false,'centripetal');
   }
   function buildTrail(group,definition) {
-    const curve=pointCurve(definition.route),samples=180,vertices=[],indices=[],coverage=[];
+    const curve=pointCurve(definition.route),samples=180,vertices=[],indices=[],coverage=[],uv=[];
+    let distance=0, prior=null;
     routeSamples[definition.id]=curve.getPoints(samples);
     const width=definition.id===3?2.7:2.4;
     // The compacted centre follows the footprints. Unequal, feathered shoulders
     // disappear into the grass without adding alpha cards along the path.
     for(let i=0;i<=samples;i++){
       const t=i/samples,p=curve.getPoint(t),tangent=curve.getTangent(t);
+      if(prior)distance+=p.distanceTo(prior);
+      prior=p;
       const left=1+.13*Math.sin(p.x*.52+p.z*.33),right=1+.17*Math.cos(p.z*.47-p.x*.16);
       for(const fraction of [-1,-.56,.53,1]){
         const offset=fraction*width*.6*(fraction<0?left:right);
         const x=p.x-tangent.z*offset,z=p.z+tangent.x*offset;
         vertices.push(x,hAt(x,z)+.065,z);
+        uv.push(.5+fraction*.5,distance*.22);
         coverage.push(Math.abs(fraction)===1?0:.65+.08*Math.sin(x*.92+z*.51));
       }
       if(i<samples)for(let j=0;j<3;j++){
@@ -130,8 +135,9 @@ export function createStoryEnvironment(THREE, scene, hAt, creek) {
     }
     const geo=new THREE.BufferGeometry();
     geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+    geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
     geo.setAttribute('coverage',new THREE.Float32BufferAttribute(coverage,1));geo.setIndex(indices);geo.computeVertexNormals();
-    const mat=new THREE.MeshLambertMaterial({color:new THREE.Color(SCENERY_PALETTES[definition.id].trail).convertSRGBToLinear(),
+    const mat=new THREE.MeshLambertMaterial({map:prairieMap(THREE,'trail'),color:new THREE.Color(SCENERY_PALETTES[definition.id].trail).convertSRGBToLinear(),
       transparent:true,side:THREE.DoubleSide,depthWrite:false});
     mat.onBeforeCompile=shader=>{
       shader.vertexShader='attribute float coverage; varying float vCoverage;\n'+shader.vertexShader.replace(

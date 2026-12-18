@@ -1,14 +1,15 @@
+import { prairieMap } from './prairie-maps.js';
 // Original prairie palette in sRGB, converted to linear light for vertex paint.
 export const LANDSCAPE_STYLES = {
   evening: { gold:0xae7854, green:0x40565a, dry:0xc9814b, rock:0x665776, sand:0xc79273,
     sky:0x23376b, horizon:0xf6a47a, fog:0x806e92, density:.0082, light:0xffbb83, fill:0xaebdea, rim:0xff9858,
     grassDark:0x283842, grassLight:0xe0a45e },
-  1: { gold:0xb1b969, green:0x628f67, dry:0xc9a963, rock:0x9c917d, sand:0xd4b58b,
-    sky:0x588bb8, horizon:0xe7d6b1, fog:0xbac8c4, density:.0030, light:0xffe0ad, fill:0xb4d9ed, rim:0xffcb8f, grassDark:0x597a45, grassLight:0xb6be6c },
-  2: { gold:0x8eaf83, green:0x547f70, dry:0xb5b87c, rock:0xa0a9a0, sand:0xcbc0a5,
-    sky:0x609eb4, horizon:0xd1e1d9, fog:0xb1cdcd, density:.0034, light:0xffecd4, fill:0xb7dde9, rim:0xffe1b1, grassDark:0x4a795e, grassLight:0xa1c183 },
+  1: { gold:0xbca576, green:0x74825d, dry:0xc49a66, rock:0x9f816d, sand:0xd4b58b,
+    sky:0x588bb8, horizon:0xe7d6b1, fog:0xbac8c4, density:.0030, light:0xffe0ad, fill:0xb4d9ed, rim:0xffcb8f, grassDark:0x626a44, grassLight:0xd5b976 },
+  2: { gold:0xa1a278, green:0x627d65, dry:0xb5b87c, rock:0xa0a9a0, sand:0xcbc0a5,
+    sky:0x609eb4, horizon:0xd1e1d9, fog:0xb1cdcd, density:.0034, light:0xffecd4, fill:0xb7dde9, rim:0xffe1b1, grassDark:0x50694c, grassLight:0xb3ba87 },
   3: { gold:0xabb18c, green:0x668779, dry:0xc4a07d, rock:0x8a8691, sand:0xd8bba0,
-    sky:0x738ac0, horizon:0xf4c79d, fog:0xcabdc5, density:.00265, light:0xffdebb, fill:0xc8d8f5, rim:0xffb784, grassDark:0x536f65, grassLight:0xb3b884 },
+    sky:0x6186a1, horizon:0xf4c79d, fog:0xcabdc5, density:.00265, light:0xffdebb, fill:0xc8d8f5, rim:0xffb784, grassDark:0x536f65, grassLight:0xb3b884 },
 };
 
 const saturate = value => Math.max(0, Math.min(1, value));
@@ -40,38 +41,31 @@ export function paintLandscape(THREE, geometry, chapter, riverX) {
   output.needsUpdate = true;
 }
 
-// Low-contrast, mipmapped dry-brush marks disappear into the vertex palette at distance.
-export function groundTexture(THREE, random) {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 128;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#fafaf7';
-  ctx.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 640; i++) {
-    const x = random() * 128, y = random() * 128;
-    const size = .35 + random() ** 2 * 3;
-    ctx.fillStyle = i % 3 ? 'rgba(109,112,95,.19)' : 'rgba(143,115,81,.24)';
-    ctx.beginPath();
-    ctx.ellipse(x,y,size * 1.35,size * .41,-.45 + random() * .45,0,Math.PI*2);
-    ctx.fill();
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(38,38);
+// A close-scale albedo containing straw, grit and mineral fragments. Mipmaps
+// collapse the grain into the larger, world-space biome colours in the distance.
+export function groundTexture(THREE) {
+  const texture = prairieMap(THREE, 'prairie-soil');
+  texture.repeat.set(104,104);
   return texture;
 }
 
 export function prairieFlowerGeometry(THREE) {
   const vertices=[],colors=[];
   const triangle=(a,b,c,color)=>{for(const point of [a,b,c]){vertices.push(...point);colors.push(...color);}};
-  for(let i=0;i<6;i++){
-    const angle=i*Math.PI/3,next=angle+.45,prev=angle-.45;
-    const tip=[Math.cos(angle)*.14,.64,Math.sin(angle)*.14];
-    triangle([0,.56,0],[Math.cos(next)*.06,.57,Math.sin(next)*.06],tip,[.58,.45,.78]);
-    triangle([0,.56,0],tip,[Math.cos(prev)*.06,.57,Math.sin(prev)*.06],[.75,.63,.91]);
+  // Narrow purple racemes on a bent stem. Individual florets taper towards
+  // the tip, keeping the spring landmark legible at normal riding distance.
+  for(let i=0;i<14;i++){
+    const t=i/14, a=i*2.4, w=.061*(1-t*.7), y=.29+.24*t, cx=.035*t*t;
+    const v=[Math.cos(a)*w,0,Math.sin(a)*w], edge=[-Math.sin(a)*w*.6,0,Math.cos(a)*w*.6];
+    const shade=.59+.27*Math.sin(a+1);
+    triangle([cx,y,0],[cx+v[0]+edge[0],y+.028,v[2]+edge[2]],
+      [cx+v[0]-edge[0],y+.048,v[2]-edge[2]],[.44*shade,.40*shade,.55*shade]);
   }
-  triangle([-.014,0,0],[.014,0,0],[.014,.56,0],[.22,.34,.16]);
-  triangle([-.014,0,0],[.014,.56,0],[-.014,.56,0],[.22,.34,.16]);
+  triangle([-.013,0,0],[.013,0,0],[.035,.54,0],[.15,.22,.092]);
+  for(let i=0;i<4;i++){
+    const a=i*2.4, y=.06+i*.037;
+    triangle([-.016,y,0],[.018,y+.04,.018],[Math.cos(a)*.115,y+.13,Math.sin(a)*.115],[.17,.23,.12]);
+  }
   const geometry=new THREE.BufferGeometry();
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
   geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));

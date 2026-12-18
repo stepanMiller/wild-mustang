@@ -1,9 +1,10 @@
+import { crownGeometry, foliageMaterial } from '../prairie-plants.js';
 const {PI,sin,cos}=Math;
 const side=[-1,1];
 const stem=0x556b43,oak=0x623f3e, golden=0xffb73b;
-function tree(b,x,z,s,season){
-  const {at,hAt,pole,rock,rand}=b;
-  const shades=season?[0x764338,0xb74832,0xd57832,0xffb735,0xf6cf4b]:[0x1a4353,0x1d5964,0x397770,0x588966,0x95b361];
+function tree(b,x,z,s,season,canopies){
+  const {at,hAt,pole,rand,point}=b;
+  const shades=season?[0x927148,0xad8050,0xb49459,0xd2a757,0xc4a365]:[0x586747,0x667a51,0x74825a,0x8f9a61,0x9ba56d];
   at(x,hAt(x,z),z,rand()*6);
   pole(oak,[0,-.38,0],[.37*s,s*4.9,0],s*.42,s*.17);
   for(let j=0;j<6;j++){
@@ -11,13 +12,26 @@ function tree(b,x,z,s,season){
     const cx=s*cos(u)*(j===5?0:1.52),cz=s*sin(u)*(j===5?0:1.52);
     const cy=s*(4.62+.39*j);
     pole(oak,[.22*s,2.38*s,0],[cx,cy,cz],s*.17,s*.085,5);
-    rock(shades[j%3],cx,cy,cz,2*s,s*1.67,s*1.88,[0,u,.3]);
-    rock(shades[j%2+3],cx-s*.4,cy+s*.68,cz+s*.19,s*1.73,s*1.26,s*1.6,[0,u,.35]);
+    canopies.push({p:point(cx,cy,cz),a:u,s:[2.15*s,1.8*s,1.95*s],color:shades[j%3]},
+      {p:point(cx-s*.4,cy+s*.75,cz+s*.19),a:u+1.5,s:[1.85*s,1.51*s,1.73*s],color:shades[j%2+3]});
   }
 }
+function addCanopies(T, parent, canopies) {
+  const leaves=new T.InstancedMesh(crownGeometry(),foliageMaterial(),canopies.length);
+  leaves.name='CottonwoodBoughs';
+  const pose=new T.Object3D(), tint=new T.Color();
+  canopies.forEach(({p,a,s,color},i)=>{
+    pose.position.fromArray(p);pose.rotation.set(.04,a,.08);
+    pose.scale.fromArray(s);pose.updateMatrix();
+    leaves.setMatrixAt(i,pose.matrix);
+    leaves.setColorAt(i,tint.setHex(color).convertSRGBToLinear());
+  });
+  parent.add(leaves);
+}
 export function meadow(b){
+  const canopies=[];
   const {hAt,at,rand,rock,polygon,pole,flush}=b;
-  for(const [x,z,s] of [[-66,5,1.44],[-60,2,.9],[-63,23,1.12],[-34,28,1.36],[-38,-2,1.13]])tree(b,x,z,s,true);
+  for(const [x,z,s] of [[-66,5,1.44],[-60,2,.9],[-63,23,1.12],[-34,28,1.36],[-38,-2,1.13]])tree(b,x,z,s,true,canopies);
   // Wildflowers in drifts, with folded petals and a narrow colour accent.
   for(let k=0;k<36;k++){
     const angle=k*2.4,r=9+rand()*14;
@@ -53,7 +67,7 @@ export function meadow(b){
     at(x,hAt(x,z),z);
     rock(i%2?0xe4c299:0x908798,0,.33,0,1.31,.84+rand(),1.17,[0,i,.4]);
   }
-  flush('Wildflowers');
+  addCanopies(b.T,flush('Wildflowers'),canopies);
 }
 
 export function canyon(b){
@@ -105,9 +119,10 @@ export function canyon(b){
 }
 
 export function spring(b){
+  const canopies=[];
   const {at,hAt,rock,box,pole,polygon,flush,rand}=b;
   for(const [x,z,s] of [[-50,38,1.28],[-52,41,1.04],[-50,56,1.22],[-55,59,1.46],[-45,66,1.64],
-    [-26,64,1.27],[-22,59,1.12],[-26,38,1.43],[-24,34,1.03]])tree(b,x,z,s,false);
+    [-26,64,1.27],[-22,59,1.12],[-26,38,1.43],[-24,34,1.03]])tree(b,x,z,s,false,canopies);
   const x=-30,z=59,y=hAt(x,z)+.36;
   at(x,y,z);
   // Low pool with amber stones, falling ribbons and spray at the foot.
@@ -130,7 +145,7 @@ export function spring(b){
     pole(0x62985b,[dx,.016,dz],[dx,.059,dz],.45,.39);
     if(i%3===1)rock(0xffbdbe,dx,.136,dz,.18,.23,.17);
   }
-  flush('SpringPool');
+  addCanopies(b.T,flush('SpringPool'),canopies);
   at();
   for(let i=0;i<19;i++){
     const dx=sin(i*1.8)*(i%3+1)*.54,dz=cos(i*1.67)*.49;

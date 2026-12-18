@@ -1,5 +1,5 @@
 import { BufferGeometryUtils } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { crownGeometry } from '../prairie-plants.js';
+import { crownGeometry, foliageMaterial } from '../prairie-plants.js';
 import { RESCUE_LAYOUT } from './rescue-state.js';
 
 /** Original low-poly frontier art. Geometry is batched by articulated part. */
@@ -245,7 +245,7 @@ export function createRescueArt(THREE, hAt) {
   }
 
   function refuge() {
-    const group = new THREE.Group(), pieces = []; group.name = 'FreeHerdMeadow';
+    const group = new THREE.Group(), pieces = [], crowns = []; group.name = 'FreeHerdMeadow';
     for (const [x, z, scale] of [[94, 72, 1.2], [81, 78, .9]]) {
       const y = hAt(x, z);
       cylinder(pieces, 0x826b4d, [x, y + 3.0 * scale, z], .30 * scale, .59 * scale, 6 * scale, [0, 0, .10]);
@@ -253,7 +253,7 @@ export function createRescueArt(THREE, hAt) {
         const angle = i * 2.4, reach = 1.5 * scale;
         beam(pieces, 0x826b4d, [x, y + 3.4 * scale, z],
           [x + Math.cos(angle) * reach, y + 5.0 * scale, z + Math.sin(angle) * reach], .13 * scale);
-        piece(pieces, crownGeometry(), [0x7b9154, 0x8c9e5b, 0xa1ad67][i % 3],
+        piece(crowns, crownGeometry(), [0x7b9154, 0x8c9e5b, 0xa1ad67][i % 3],
           [x + Math.cos(angle) * reach, y + (5.25 + i % 2 * .4) * scale, z + Math.sin(angle) * reach],
           [2.0 * scale, 1.5 * scale, 1.7 * scale], [.1, angle, .12]);
       }
@@ -265,6 +265,10 @@ export function createRescueArt(THREE, hAt) {
       ellipsoid(pieces, i % 4 ? 0xdac57a : 0x9986a1, [x, y + .45, z], [.13, .06, .13]);
     }
     group.add(finish(pieces, 'ShelteringCottonwoodsAndFlowers'));
+    const leaves=finish(crowns,'CottonwoodLeaves');
+    leaves.material=foliageMaterial();
+    owned.add(leaves.material);
+    group.add(leaves);
     const route = RESCUE_LAYOUT.escape;
     const curve = new THREE.CatmullRomCurve3(route.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal');
     const vertices = [], indices = [];
