@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {createPlaces} from '../src/living/places.js';
 import {steps} from '../src/living/book.js';
+import {constrainCameraPosition} from '../src/camera.js';
 
 const hAt=(x,z)=>12+.12*x+.15*z+Math.sin(x/3);
 const scene=new THREE.Scene();
-const {obstacles,group,update,heightAt}=createPlaces({THREE,scene,hAt,riverX:()=>-10,riverWidth:()=>5});
+const {obstacles,cameraObstacles,group,update,heightAt}=createPlaces({THREE,scene,hAt,riverX:()=>-10,riverWidth:()=>5});
 const get=name=>group.getObjectByName(name);
 
 test('seven districts share one removable group with bounded mesh and triangle counts',()=>{
@@ -41,6 +42,19 @@ test('all seven gathering places, the arch, fort gates and starting stretch are 
     clear(-57,-45+i,2.5);
   }
   assert.ok(obstacles.some(o=>Math.hypot(o.x-44,o.z-37)<1.5),'locomotive has a collider');
+});
+
+test('ford sign shields both arrow tips from the lens and leaves the rider lane open',()=>{
+  const yaw=.21,ground=hAt(3,-27);
+  for(const side of [-1,1]){
+    const x=3+side*2.52*Math.cos(yaw),z=-27-side*2.52*Math.sin(yaw),y=ground+2.36+side*.45;
+    const look={x:x-5*Math.sin(yaw),y,z:z-5*Math.cos(yaw)};
+    const far={x:x+5*Math.sin(yaw),y,z:z+5*Math.cos(yaw)};
+    const camera=constrainCameraPosition(look,far,()=>ground-2,cameraObstacles);
+    const advance=(camera.x-x)*Math.sin(yaw)+(camera.z-z)*Math.cos(yaw);
+    assert.ok(advance<-.69,'the near plane stops before the face of either arrow');
+    assert.ok(obstacles.every(o=>Math.hypot(x-o.x,z-o.z)>o.r+.6),'the sign does not divert riders');
+  }
 });
 
 test('steam, wheel and spring animate in place and survive a hidden/reopened campaign',()=>{

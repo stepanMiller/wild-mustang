@@ -16,29 +16,40 @@ const routes=[
   [2.2,[[-39,49],[-34,51],[-30,55]]],
 ];
 
-function signs(b){
-  const {at,box,pole,polygon,label,hAt,flush}=b;
-  // Facing the rider, each painted arrow points along the local horizontal.
+function signs(b,cameraBounds){
+  const {at,point,box,pole,polygon,label,hAt,flush}=b;
+  // Leave the western shoulder clear where riders turn from town to the ford.
+  // Each painted arrow points along the local horizontal.
   for(const [x,z,yaw,left,right] of [
-    [3,-18,.21,'БРОД','ГОРОД'],[37,15,Math.PI,'ФОРТ','ВОКЗАЛ'],
+    [3,-27,.21,'БРОД','ГОРОД'],[37,15,Math.PI,'ФОРТ','ВОКЗАЛ'],
     [-31,-9,Math.PI*.5,'ДОЛИНА','АРКА'],[-43,25,Math.PI*.5,'РОЩА','ДОЛИНА'],
     [29,59,Math.PI,'ВОКЗАЛ','РОЩА'],[-53,-26,-Math.PI*.5,'АРКА','ДОЛИНА']
   ]){
     at(x,hAt(x,z),z,yaw);
     pole(0x653f36,[0,-.55,0],[0,3.31,0],.139,.117);
     pole(0xffc052,[0,3.28,0],[0,3.58,0],.182,.08,7,true);
+    const ground=hAt(x,z);
+    cameraBounds.push({x,z,r:.19,top:ground+3.58});
     for(const s of [-1,1]){
       const y=2.36+.45*s, color=s<0?0x90392f:0x276168;
       box(color,s*.45,y,0,3.38,.84,.24);
       polygon(color,[[s*2.13,y+.59,.123],[s*2.13,y-.59,.123],[s*2.73,y,.123]]);
       for(const back of [false,true])label(s<0?left:right,s*.45,y,.137,3.04,.73,back);
+      // A row of overlapping camera cylinders follows the entire arrow (its
+      // back extends across the post). There is no rideable-camera clearance
+      // below these low boards; the rider and quest route keep their old path.
+      const near=.45-3.38/2,far=2.73,span=(far-near)/5;
+      for(let i=0;i<5;i++){
+        const [px,,pz]=point(s*(near+(i+.5)*span),y,0);
+        cameraBounds.push({x:px,z:pz,r:Math.hypot(span*.5,.14),top:ground+y+.59});
+      }
     }
   }
   flush('Wayposts');
 }
 
-export function paths(b,obstacles){
-  signs(b);
+export function paths(b,obstacles,cameraBounds){
+  signs(b,cameraBounds);
   if(typeof document==='undefined')return;
   const {T,hAt,group,rand}=b;
   // The overlay shares all its vertices with the central 64 x 64 terrain

@@ -2309,7 +2309,7 @@ $('#btnLiving').onclick=()=>{
     setPause:value=>{G.paused=value;clearInput();$('#hud').classList.toggle('lw-reading',value);},
     leave:leaveLiving,jump:()=>{IN.jump=true;}});
   G.phase='living';
-  cameraBlocks.splice(0,cameraBlocks.length,...living.obstacles);
+  cameraBlocks.splice(0,cameraBlocks.length,...living.cameraObstacles);
   sharedProps.visible=storyWorld.groups.root.visible=herdTrail.visible=false;
   alex.visible=foal.visible=herd.visible=branchGroup.visible=false;
   apples.forEach(a=>a.visible=false);
