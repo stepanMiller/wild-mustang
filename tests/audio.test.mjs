@@ -30,7 +30,7 @@ function harness({ fetchOverride, sampleLength = 200000, mediaRejects = false, d
     createBufferSource() {
       const source = Object.assign(new Node(), {
         started: false, stopped: false,
-        start() { this.started = true; },
+        start(...args) { this.started = true; this.startArgs = args; },
         stop() { this.stopped = true; },
         end() { this.onended?.(); }
       });
@@ -293,4 +293,22 @@ test('licensed horse call plays through the bounded effects cache and obeys mute
   assert.ok(h.requests.includes('/wild-mustang/assets/audio/sfx/horse-call.wav'));
   h.audio.setSettings({ sfx: 0 });
   assert.equal(await h.audio.playEffect('horse-call'), false);
+});
+
+test('hooves arriving in the same animation frame retain their own contact transient', async () => {
+  const h = harness({ sampleLength: 24000 });
+  await h.audio.unlock();
+  const contacts = [
+    {front:true,side:1,strength:1}, {front:false,side:-1,strength:.68}
+  ];
+  assert.deepEqual(await Promise.all(contacts.map(foot=>h.audio.playStep('ground',6,foot))), [true,true]);
+  const [front,hind] = h.sources.slice(-2);
+  assert.notEqual(front.startArgs[1],hind.startArgs[1]);
+  for (const strike of [front,hind]) {
+    const [,offset,duration] = strike.startArgs;
+    assert.ok(duration > .04 && duration < .11 && offset >= 0);
+    assert.ok(offset + duration <= strike.buffer.duration);
+  }
+  h.audio.pause();
+  assert.ok(front.stopped && hind.stopped);
 });

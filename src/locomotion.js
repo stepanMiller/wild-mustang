@@ -1,0 +1,30 @@
+// World units per second. The story's arrival radii and gait thresholds use
+// these same units. Resolve momentum in small simulation steps on slow GPUs.
+const limit = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+const follow = (a, b, rate, dt) => a + (b - a) * -Math.expm1(-rate * dt);
+
+export function ridingStride(speed, requested, grade, headingError, dt) {
+  // Gather before a tight turn. At a standstill the rider can still turn
+  // within a doorway or approach a friend without describing a broad arc.
+  const corner = 1 - .71 * Math.sin(Math.min(Math.abs(headingError), Math.PI) / 2) ** 2;
+  const slope = limit(1 - Math.max(grade, 0) * .43 + Math.max(-grade, 0) * .07, .69, 1.045);
+  const target = requested * corner * slope;
+  const rate = target > speed ? (speed < 3 ? 7.8 : 5.8) : 12.5;
+  return speed + limit(target - speed, -rate * dt, rate * dt);
+}
+
+export function steerOnGround(heading, yawRate, desired, speed, dt) {
+  const error = Math.atan2(Math.sin(desired-heading), Math.cos(desired-heading));
+  const turnLimit = 3.8 - 2.18 * Math.min(1, speed / 12);
+  const rate = follow(yawRate, limit(error * 5.2, -turnLimit, turnLimit), 10, dt);
+  // A single long frame must never overshoot the target heading.
+  const step = rate * dt;
+  return heading + (Math.sign(step) === Math.sign(error) && Math.abs(step) > Math.abs(error) ? error : step);
+}
+
+export function balanceHorse(balance, acceleration, yawRate, speed, grounded, dt) {
+  const lean = grounded ? limit(-Math.atan(speed * yawRate / 19), -.18, .18) : 0;
+  const pitch = grounded ? limit(-acceleration * .0085, -.065, .095) : 0;
+  balance.roll = follow(balance.roll, lean, 4.9, dt);
+  balance.pitch = follow(balance.pitch, pitch, 5.8, dt);
+}

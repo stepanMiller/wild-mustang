@@ -7,14 +7,14 @@ import {storyPlaces} from './place-story.js';
 
 // No global random state or loaders. Building the world never changes the
 // random sequence used by the main campaign or schedules.
-export function createPlaces({THREE:T,scene,hAt,riverX,riverWidth}){
+export function createPlaces({THREE:T,scene,hAt,groundHeight=hAt,riverX,riverWidth}){
   const group=new T.Group();
   group.name='LivingWorld';
   let seed=0xc0ffee;
   const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
   const obstacles=[];
   const block=(x,z,r,height)=>obstacles.push({x,z,r,top:hAt(x,z)+height});
-  const kit={...workshop(T,group),T,group,block,hAt,rand,riverX,riverWidth};
+  const kit={...workshop(T,group),T,group,block,hAt,groundHeight,rand,riverX,riverWidth};
   town(kit);fort(kit);depot(kit);
   const steam=rail(kit);
   meadow(kit);canyon(kit);

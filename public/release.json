@@ -1,7 +1,7 @@
 {
-  "version": "2.0.0-rc.1",
+  "version": "3.0.0-preview.1",
   "game": "Ветер прерий",
-  "date": "2026-12-17",
+  "date": "2026-12-18",
   "chapters": 10,
   "manualIPadSafari": "pending",
   "toolchain": {
@@ -43,7 +43,7 @@
     "scoreAndFoley": 12,
     "legacySpokenClips": 117
   },
-  "baseCommit": "bfaf80e0145bd54c899d6685c33119dd982dd63b",
+  "baseCommit": "fa657456ee1e004147bfc6f61eeb8220111833b4",
   "legacyChapters": 3,
   "living": {
     "chapters": 10,

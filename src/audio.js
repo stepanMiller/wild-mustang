@@ -1,3 +1,4 @@
+import { connectSample, createBreath, hoofStroke } from './audio-foley.js';
 /** Local recorded audio. No remote service, runtime speech synthesis or timers. */
 import { STORY_VOICE_TEXT } from './story/voices.js';
 export const VOICE_CUES = Object.freeze([
@@ -56,6 +57,7 @@ export function createAdventureAudio({
   let ready = false, paused = true, disposed = false, epoch = 0, cueToken = 0;
   let voice = null, voiceId = null, voicePending = null, voiceQueue = Promise.resolve(), cueController = null;
   let cueStarts = 0, effectStarts = 0, streamStarts = 0, lastEffect = null;
+  let breath, hoofIndex = 0;
   let decodeCount = 0, voiceBytes = 0, effectsBytes = 0;
 
   const url = path => `${baseURL.endsWith('/') ? baseURL : `${baseURL}/`}${path}`;
@@ -80,7 +82,7 @@ export function createAdventureAudio({
     const duck = voice ? .28 : 1;
     fade(musicGain?.gain, bounded(levels.music, .55) * .42 * duck, voice ? .08 : .35);
     fade(ambienceGain?.gain, bounded(levels.sfx, .75) * duck, voice ? .08 : .35);
-    fade(effectsGain?.gain, bounded(levels.sfx, .75));
+    fade(effectsGain?.gain, bounded(levels.sfx, .75) * (voice ? .65 : 1));
     fade(voiceGain?.gain, levels.voice === false ? 0 : .88);
   }
 
@@ -145,7 +147,10 @@ export function createAdventureAudio({
     if (!ready) return;
     for (const [id, stream] of streams) {
       const value = streamLevel(id);
-      fade(stream.gain.gain, value);
+      if(stream.level===undefined || Math.abs(value-stream.level)>.004 || (value===0 && stream.level!==0)){
+        fade(stream.gain.gain,value);
+        stream.level=value;
+      }
       if (paused || value === 0) stream.element.pause();
       else if (stream.element.paused) startStream(id, stream);
     }
@@ -162,6 +167,7 @@ export function createAdventureAudio({
       ambienceGain = ctx.createGain(); ambienceGain.connect(master);
       effectsGain = ctx.createGain(); effectsGain.connect(master);
       voiceGain = ctx.createGain(); voiceGain.connect(master);
+      breath = createBreath(ctx,effectsGain);
       for (const [id, path] of Object.entries(AUDIO_ASSETS.streams)) {
         try {
           const element = createMedia();
@@ -278,6 +284,7 @@ export function createAdventureAudio({
   }
 
   function pause() {
+    breath?.reset();
     paused = true;
     score.pause();
     ++epoch;
@@ -289,6 +296,7 @@ export function createAdventureAudio({
   }
 
   function reset() {
+    breath?.reset();
     score.reset();
     updateStreams();
     ++epoch;
@@ -345,7 +353,7 @@ export function createAdventureAudio({
     }).catch(() => { if (ticket === cueToken) voicePending = null; unavailable(id); return false; });
   }
 
-  async function playEffect(id, { gain = .6, rate = 1, channel = id } = {}) {
+  async function playEffect(id, { gain = .6, rate = 1, channel = id, offset = 0, duration, pan = 0 } = {}) {
     if (!AUDIO_ASSETS.effects[id] || !audible() || bounded(levels.sfx, .75) === 0) return false;
     const ticket = epoch;
     const event = (effectTickets.get(channel) || 0) + 1;
@@ -359,15 +367,13 @@ export function createAdventureAudio({
         stopSource(oldest); activeEffects.delete(oldest);
       }
       source = ctx.createBufferSource();
-      const volume = ctx.createGain();
-      source.adventureGain = volume;
-      source.buffer = buffer;
-      source.playbackRate.value = Math.max(.8, Math.min(1.2, rate));
-      volume.gain.value = bounded(gain, .6);
-      source.connect(volume); volume.connect(effectsGain);
-      source.onended = () => { activeEffects.delete(source); source.disconnect(); volume.disconnect(); };
+      const nodes = connectSample(ctx,source,effectsGain,buffer,{
+        gain:bounded(gain,.6),rate:Math.max(.8, Math.min(1.2, rate)),pan,offset,duration
+      });
+      source.adventureGain = nodes;
+      source.onended = () => { activeEffects.delete(source); source.disconnect(); nodes.disconnect(); };
       activeEffects.add(source);
-      source.start(); ++effectStarts; lastEffect = id;
+      nodes.start(); ++effectStarts; lastEffect = id;
       return true;
     } catch {
       if (source) { stopSource(source); activeEffects.delete(source); }
@@ -375,11 +381,9 @@ export function createAdventureAudio({
     }
   }
 
-  function playStep(surface = 'ground', speed = 3) {
-    const id = surface === 'grass' ? 'horse-surface-grass'
-      : surface === 'sand' ? 'horse-surface-muffled'
-      : surface === 'hard' ? 'horse-surface-hall' : 'horse-surface-ground';
-    return playEffect(id, { channel: 'step', gain: .28 + bounded(speed / 12, .25) * .25, rate: .94 + bounded(speed / 12, .25) * .14 });
+  function playStep(surface = 'ground', speed = 3, contact) {
+    const strike=hoofStroke(surface,speed,contact,++hoofIndex);
+    return playEffect(strike.id,{...strike,channel:'hoof-'+(hoofIndex%4)});
   }
 
   // Original, quiet UI confirmation notes, never described as horse sounds.
@@ -423,6 +427,7 @@ export function createAdventureAudio({
   }
 
   function setEnvironment(next) {
+    if(audible() && levels.sfx>0)breath?.tick(next.dt,next.movement*12);
     if ([1, 2, 3].includes(next.chapter)) environment.chapter = next.chapter;
     if (Number.isFinite(next.creek)) environment.creek = bounded(next.creek, environment.creek);
     if (Number.isFinite(next.movement)) environment.movement = bounded(next.movement, environment.movement);

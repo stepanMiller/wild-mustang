@@ -1,6 +1,6 @@
 // Outfit colours in sRGB. Each character is a single indexed skin, including
 // clothing and props. Only the existing Alex model needs a separate rig.
-import {horseMaterial} from '../characters/horse-shading.js';
+
 
 // stature, face, hair, shirt, waistcoat, hat, neckerchief
 const outfits={
@@ -19,7 +19,7 @@ const outfits={
   may: [1.14,0xf7b684,0xaaa493,0xffda93,0x527b3b,0xeec369,0x984286],
   eli: [1.29,0xc47b4e,0x492737,0x96bba9,0x53493e,0x926948,0xed733d],
 };
-const leather=0x5b3026,brass=0xffc047,ivory=0xfff2d2,ink=0x28192a;
+const leather=0x593c2c,brass=0xb48e55,ivory=0xe2d5ba,ink=0x272424;
 
 // Primitives are authored in bind coordinates. Join them here, rather than
 // updating many separate matrices or issuing a draw for every button.
@@ -45,7 +45,10 @@ function skinBuilder(T,actor) {
       const nx=n.getX(i)/sx,ny=n.getY(i)/sy,nz=n.getZ(i)/sz;
       const l=1/Math.sqrt(nx*nx+ny*ny+nz*nz);
       normals.push((nx*c-ny*s)*l,(nx*s+ny*c)*l,nz*l);
-      rgb.push(color.r,color.g,color.b);
+      // Recessed cloth folds and the underside of the hat catch less skylight.
+      const down=Math.max(0,-n.getY(i));
+      const recess=(g.attributes.crease?.getX(i) || 0)+.13*down;
+      rgb.push(color.r*(1-recess),color.g*(1-recess*.92),color.b*(1-recess*.81));
       joints.push(index,0,0,0);
       weights.push(1,0,0,0);
     }
@@ -69,7 +72,6 @@ function skinBuilder(T,actor) {
     attr('normal',normals,3);
     attr('color',rgb,3);
     attr('skinWeight',weights,4);
-    attr('motion',new Float32Array(weights.length),4);
     g.setAttribute('skinIndex',new T.Uint16BufferAttribute(joints,4));
     const nearCount=indices.length,farCount=far.length;
     g.setIndex(indices.concat(far));
@@ -77,7 +79,9 @@ function skinBuilder(T,actor) {
     for(const buffer of [vertices,normals,rgb,joints,weights,indices,far])buffer.length=0;
     g.boundingSphere=new T.Sphere(new T.Vector3(0,1.25,0),1.85);
     actor.updateMatrixWorld(true);
-    const mesh=new T.SkinnedMesh(g,horseMaterial(T)),skeleton=new T.Skeleton(bones);
+    const cloth=new T.MeshStandardMaterial({vertexColors:true,skinning:true,roughness:.9});
+    const mesh=new T.SkinnedMesh(g,cloth),skeleton=new T.Skeleton(bones);
+    mesh.castShadow=mesh.receiveShadow=true;
     mesh.name='ResidentSkin';
     const center=new T.Vector3(),eye=new T.Vector3();
     mesh.onBeforeRender=(_renderer,_scene,camera)=>{
@@ -109,6 +113,30 @@ export function dress(T,actor,id,offset) {
   function cylinder(b,c,x,y,z,r,base,h,d=1,a=0){
     add(b,c,new T.CylinderGeometry(r,base,h,12),x,y,z,1,1,d,a);
   }
+  // Cross sections define a sleeve, a boot shaft or a fitted vest. A narrow
+  // ridge travelling down the side breaks the even highlight of a cylinder.
+  function tailored(b,c,x,sections,fold=0){
+    const vertices=[],crease=[],indices=[];
+    const sides=14;
+    for(let j=0;j<sections.length;j++){
+      const [y,rx,rz,offset=0]=sections[j];
+      for(let i=0;i<sides;i++){
+        const a=i*2*Math.PI/sides;
+        const pleat=Math.cos(a*4+j*.6);
+        const radius=1+fold*pleat;
+        vertices.push(x+Math.sin(a)*rx*radius,y,offset+Math.cos(a)*rz*radius);
+        crease.push(Math.max(0,-pleat)*fold*1.6);
+        if(j+1<sections.length){
+          const v=j*sides+i,n=j*sides+(i+1)%sides;
+          indices.push(v,n,n+sides,v,n+sides,v+sides);
+        }
+      }
+    }
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+    g.setAttribute('crease',new T.Float32BufferAttribute(crease,1));
+    g.setIndex(indices);g.computeVertexNormals();add(b,c,g);
+  }
   const soldier=['captain','dan','joe'].includes(id);
   const beard=['ray','lev','tom','captain','ben'].includes(id);
   const glasses=['lev','nell','may'].includes(id);
@@ -120,18 +148,19 @@ export function dress(T,actor,id,offset) {
     const thigh=bone(side+'Hip',hips,x,0,0),shin=bone(side+'Knee',thigh,0,-.41,0);
     const arm=bone(side+'Arm',chest,s*.324,.42,0),fore=bone(side+'Elbow',arm,0,-.31,0);
     limbs.push({s,thigh,shin,arm,fore});
-    cylinder(thigh,pants,x,.69,0,.139,.109,.48,.98);
+    tailored(thigh,pants,x,[[.45,.104,.103,.008],[.55,.116,.138,.018],
+      [.74,.14,.153,.006],[.94,.142,.146,-.018]],.047);
     oval(shin,pants,x,.46,0,.111,.115,.109);
-    cylinder(shin,leather,x,.265,0,.111,.092,.37);
+    tailored(shin,leather,x,[[.10,.095,.105],[.19,.089,.096],[.3,.105,.12,-.013],[.424,.114,.116,-.008]],.029);
     cylinder(shin,0x97502e,x,.395,0,.12,.118,.064);
     oval(shin,leather,x,.097,.062,.115,.103,.195);
     oval(shin,ink,x,.042,.057,.116,.041,.198);
     if(soldier)box(thigh,brass,x+s*.12,.73,0,.019,.36,.045);
     const a=s*.324;
     oval(arm,shirt,a,1.43,0,.122,.136,.132);
-    cylinder(arm,shirt,a,1.29,0,.113,.094,.30);
+    tailored(arm,shirt,a,[[1.138,.094,.096],[1.193,.103,.116],[1.311,.113,.127,-.009],[1.484,.116,.118]],.062);
     oval(fore,shirt,a,1.15,0,.102,.099,.1);
-    cylinder(fore,shirt,a,1.04,0,.098,.076,.23);
+    tailored(fore,shirt,a,[[.938,.075,.081],[.999,.091,.106,.01],[1.089,.104,.109],[1.153,.095,.102]],.068);
     cylinder(fore,soldier?brass:ivory,a,.96,0,.095,.093,.071);
     oval(fore,skin,a,.85,.017,.087,.11,.089);
     oval(fore,skin,a-s*.05,.872,.067,.042,.064,.043);
@@ -142,8 +171,8 @@ export function dress(T,actor,id,offset) {
     }
   }
   oval(hips,pants,0,.91,0,.29,.18,.196);
-  cylinder(chest,vest,0,1.22,0,.33,.28,.58,.68);
-  oval(chest,vest,0,1.48,0,.325,.114,.208);
+  tailored(chest,vest,0,[[.938,.275,.186],[1.04,.276,.197],[1.19,.269,.182,-.004],
+    [1.354,.305,.217,-.006],[1.468,.336,.207,-.008],[1.526,.293,.179],[1.566,.143,.128]],.027);
   cylinder(chest,skin,0,1.602,0,.108,.119,.195);
   cylinder(hips,leather,0,.954,0,.296,.297,.093,.706);
   box(hips,brass,0,.955,.209,.135,.084,.025);
@@ -205,24 +234,42 @@ export function dress(T,actor,id,offset) {
   }
   // Portrait, including eyelids, asymmetric locks and a curved smile.
   oval(head,hair,0,1.965,-.05,.306,.312,.272);
-  oval(head,skin,0,1.901,.031,.282,.302,.25);
-  if(beard&&id!=='ray')oval(head,hair,0,1.718,.072,.237,.159,.189);
-  oval(head,skin,0,1.79,.114,.22,.156,.158);
+  // Narrow the jaw below the cheekbones and model the brow and nose bridge
+  // in the same continuous surface. This holds up in the dialogue two-shot.
+  const face=new T.SphereGeometry(1,18,12);
+  const points=face.attributes.position;
+  for(let i=0;i<points.count;i++){
+    const x=points.getX(i),y=points.getY(i),z=points.getZ(i);
+    const front=Math.max(0,z),jaw=Math.max(0,-y);
+    const bridge=Math.exp(-46*x*x-8*(y+.16)**2);
+    const sockets=Math.exp(-34*(Math.abs(x)-.38)**2-52*(y-.07)**2);
+    const cheeks=Math.exp(-16*(Math.abs(x)-.52)**2-20*(y+.16)**2);
+    points.setXYZ(i,x*(1-.22*jaw),y,z+front*(.24*bridge-.09*sockets+.07*cheeks));
+  }
+  face.computeVertexNormals();
+  // The first and last duplicate pole vertices have no indexed triangles.
+  const faceNormals=face.attributes.normal;
+  for(let i=0;i<points.count;i++){
+    if(!faceNormals.getX(i)&&!faceNormals.getY(i)&&!faceNormals.getZ(i))
+      faceNormals.setXYZ(i,0,Math.sign(points.getY(i)),0);
+  }
+  add(head,skin,face,0,1.9,.034,.279,.299,.241);
+  if(beard&&id!=='ray')oval(head,hair,0,1.731,.044,.218,.144,.178);
   for(const s of [-1,1]){
     oval(head,skin,s*.273,1.869,.02,.056,.084,.048);
     oval(head,hair,s*.249,1.993,.092,.043,.136,.085,s*.19);
-    oval(head,0xd97055,s*.169,1.831,.221,.057,.028,.015);
-    oval(eyes,ivory,s*.106,1.913,.26,.064,.066,.024);
-    oval(eyes,id==='mira'?0x126560:0x673521,s*.1,1.915,.278,.04,.054,.018);
-    oval(eyes,ink,s*.099,1.92,.288,.029,.042,.016);
-    oval(eyes,0xffffff,s*.099-.012,1.943,.305,.014,.016,.009);
-    oval(head,hair,s*.106,2.006,.256,.069,.016,.014,s*-.071);
+
+    oval(eyes,ivory,s*.102,1.917,.256,.050,.027,.016);
+    oval(eyes,id==='mira'?0x126560:0x673521,s*.10,1.919,.267,.024,.025,.012);
+    oval(eyes,ink,s*.10,1.919,.276,.013,.018,.007);
+    oval(eyes,0xffffff,s*.10-.006,1.928,.282,.005,.006,.004);
+    oval(head,hair,s*.105,1.966,.256,.059,.012,.013,s*-.071);
     if(glasses)add(head,brass,new T.TorusGeometry(.088,.009,5,16).translate(s*.111,1.908,.297));
-    oval(head,0x832e24,s*.035,1.739,.27,.043,.013,.012,s*.367);
+    oval(head,0x832e24,s*.029,1.761,.253,.036,.009,.008,s*.16);
     if(beard)oval(head,hair,s*.071,1.795,.268,.096,.037,.034,s*.213);
   }
   if(glasses)box(head,brass,0,1.913,.291,.055,.017,.025);
-  oval(head,skin,0,1.843,.274,.051,.054,.057);
+  oval(head,skin,0,1.848,.306,.038,.034,.036);
   oval(head,hair,-.115,2.097,.187,.16,.07,.087,.334);
   if(id==='mira'||id==='rose'){
     for(let i=0;i<6;i++)oval(head,hair,.179+(i%2)*.062,1.832-i*.078,-.165-.034*i,.093-i*.005,.106,.088);
@@ -241,7 +288,11 @@ export function dress(T,actor,id,offset) {
     brim.computeVertexNormals();
     add(head,hat,brim.translate(0,2.119,cap?.075:0));
     if(round)oval(head,hat,0,2.16,0,.326,.264,.303);
-    else cylinder(head,hat,0,2.244,0,cap?.329:.264,.327,cap?.189:.256,.923);
+    else if(cap)cylinder(head,hat,0,2.244,0,.329,.327,.189,.923);
+    else {
+      tailored(head,hat,0,[[2.111,.326,.301],[2.173,.324,.296],
+        [2.304,.284,.267],[2.353,.239,.232],[2.365,.08,.206],[2.334,.001,.19]],.026);
+    }
     cylinder(head,soldier?brass:leather,0,2.19,0,.319,.329,.067,.943);
     if(id==='may'||id==='mira'){
       for(let i=0;i<5;i++)oval(head,ivory,.214+.046*Math.cos(i*1.257),2.203+.046*Math.sin(i*1.257),.234,.031,.033,.023);
@@ -249,6 +300,7 @@ export function dress(T,actor,id,offset) {
     }
   }
   const dispose=finish();
+  head.scale.set(.80,.84,.83);
   actor.scale.set(size*(id==='ben'||id==='lev'?1.105:1),size,size);
   let phase=offset,gesture=0,watch=0;
   function update(dt,{speed,wave,clock,attention}){

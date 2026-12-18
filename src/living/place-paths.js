@@ -1,3 +1,5 @@
+import {prairieMap} from '../prairie-maps.js';
+
 const routes=[
   // Junctions stay on the axes of the fort gates. The two river crossings
   // coincide with the shallow fords in game.js, at z = -6 and z = 60.
@@ -48,7 +50,7 @@ export function paths(b,obstacles){
   c.translate(512,512);c.scale(1024/size,1024/size);
   c.lineJoin='round';c.lineCap='round';
   for(const [w,points] of routes){
-    for(const [width,ink] of [[1.54,'#a373462b'],[1.36,'#c68a5444'],[1.14,'#c98a566b'],[.91,'#e0aa69a6']]){
+    for(const [width,ink] of [[1.54,'#8a77622c'],[1.36,'#a88e7355'],[1.14,'#a98c70a8'],[.91,'#b59c7ac2']]){
       c.beginPath();c.moveTo(...points[0]);
       for(let j=1;j<points.length-1;j++){
         const [x,z]=points[j],next=points[j+1];
@@ -57,8 +59,20 @@ export function paths(b,obstacles){
       c.lineTo(...points[points.length-1]);
       c.lineWidth=w*width;c.strokeStyle=ink;c.stroke();
     }
-    c.lineWidth=w*.67;c.strokeStyle='#84543d47';c.stroke();
-    c.lineWidth=w*.5;c.strokeStyle='#efbf8159';c.stroke();
+    c.lineWidth=w*.67;c.strokeStyle='#806c5840';c.stroke();
+    c.lineWidth=w*.5;c.strokeStyle='#c4ad8c60';c.stroke();
+  }
+  // Follow the carriage, not the canvas axes. A few uneven turns and paired
+  // wheel impressions give the town street a scale reference from the saddle.
+  for(const lane of [-1,1]){
+    for(let pass=0;pass<3;pass++){
+      const side=22+lane*(1.06+pass*.15);
+      c.beginPath();c.moveTo(side-.14,-39);
+      c.bezierCurveTo(side+1,-29,side+.1,-23,side-.42,-14);
+      c.quadraticCurveTo(side-.83,-8,side+.58,-2);
+      c.lineWidth=pass===0?.18:.10;
+      c.strokeStyle=pass===0?'#67564060':'#ddc6a435';c.stroke();
+    }
   }
   // Dust and crushed stone are clipped to the tracks.
   c.globalCompositeOperation='source-atop';
@@ -68,7 +82,7 @@ export function paths(b,obstacles){
   }
   c.globalCompositeOperation='source-over';
   const shadow=c.createRadialGradient(0,0,0,0,0,1);
-  shadow.addColorStop(0,'#27172da6');shadow.addColorStop(.53,'#41253c6e');shadow.addColorStop(1,'#42263500');
+  shadow.addColorStop(0,'#372f28ac');shadow.addColorStop(.53,'#51443573');shadow.addColorStop(1,'#51463700');
   c.fillStyle=shadow;
   function contact(x,z,w,h){
     c.save();c.translate(x,z);c.scale(w,h);
@@ -87,7 +101,46 @@ export function paths(b,obstacles){
   const geo=new T.PlaneGeometry(size,size,segments,segments);geo.rotateX(-Math.PI/2);
   const pos=geo.attributes.position;
   for(let i=0;i<pos.count;i++)pos.setY(i,hAt(pos.getX(i),pos.getZ(i)));
-  const mesh=new T.Mesh(geo,new T.MeshBasicMaterial({map,transparent:true,depthWrite:false,
-    polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2,alphaTest:.02,toneMapped:false}));
-  mesh.name='DirtTrails';mesh.renderOrder=-1;group.add(mesh);
+  geo.computeVertexNormals();
+  const material=new T.MeshLambertMaterial({map,transparent:true,depthWrite:false,
+    polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2,alphaTest:.02});
+  const grit=prairieMap(T,'mill-road-grit');
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.roadGrit={value:grit};
+    shader.fragmentShader='uniform sampler2D roadGrit;\n'+shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      '#include <map_fragment>\n diffuseColor.rgb *= .28 + .98 * texture2D(roadGrit, vUv * 74.).r;');
+  };
+  const mesh=new T.Mesh(geo,material);
+  mesh.receiveShadow=true;mesh.name='DirtTrails';mesh.renderOrder=-1;group.add(mesh);
+}
+
+// Sample the same quadratic centreline used by the paint brush above.
+// Four chords cover each gentle bend to well within one hoof width.
+const trailStrokes=routes.flatMap(([width,points])=>{
+  const segments=[];
+  let [x,z]=points[0];
+  function line(tx,tz){
+    const dx=tx-x,dz=tz-z;
+    segments.push({x,z,dx,dz,lengthSq:dx*dx+dz*dz,radiusSq:width*width*.25});
+    x=tx;z=tz;
+  }
+  for(let i=1;i<points.length-1;i++){
+    const ax=x,az=z,[cx,cz]=points[i],next=points[i+1];
+    const bx=(cx+next[0])*.5,bz=(cz+next[1])*.5;
+    for(let j=1;j<=4;j++){
+      const t=j/4,u=1-t;
+      line(u*u*ax+2*u*t*cx+t*t*bx,u*u*az+2*u*t*cz+t*t*bz);
+    }
+  }
+  line(...points[points.length-1]);
+  return segments;
+});
+
+export function isDirtTrail(x,z){
+  return trailStrokes.some(stroke=>{
+    const rx=x-stroke.x,rz=z-stroke.z;
+    const t=Math.max(0,Math.min(1,(rx*stroke.dx+rz*stroke.dz)/stroke.lengthSq));
+    return (rx-t*stroke.dx)**2+(rz-t*stroke.dz)**2 < stroke.radiusSq;
+  });
 }

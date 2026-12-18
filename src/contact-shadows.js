@@ -26,7 +26,7 @@ export function createContactShadows(THREE, scene, actors, hAt, normalAt, sun) {
   const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
 
   return {
-    update() {
+    update(mapped = false) {
       light.subVectors(sun.position, sun.target.position).normalize();
       actors.forEach(({ actor, width, length }, index) => {
         const slot = index * 2;
@@ -51,6 +51,11 @@ export function createContactShadows(THREE, scene, actors, hAt, normalAt, sun) {
         pose.updateMatrix();
         shadows.setMatrixAt(slot, pose.matrix);
 
+        // The real articulated shadow replaces the directional approximation.
+        if(mapped){
+          shadows.setMatrixAt(slot + 1, hidden);
+          return;
+        }
         // Project the body toward the local terrain plane along the sunlight.
         // Bound the footprint at grazing angles and over convex hilltops.
         const reach = Math.min(length * .76, (.3 * length + height) / Math.max(.25, normal.dot(light)));
